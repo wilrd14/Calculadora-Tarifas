@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Calculadora de Tarifas",
+        "title": "Cotizo",
         "width": 1280,
         "height": 816
       }

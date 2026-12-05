@@ -134,7 +134,7 @@ export default function App() {
       <aside className="app-sidebar">
         <header className="app-brand">
           <span className="app-mark amount" aria-hidden="true">ct /</span>
-          <span>Calculadora<br className="desktop-brand-break" /> de Tarifas</span>
+          <span>Cotizo</span>
         </header>
         <nav className="app-nav" aria-label="Secciones">
           {(Object.keys(tabs) as Tab[]).map((id) => (

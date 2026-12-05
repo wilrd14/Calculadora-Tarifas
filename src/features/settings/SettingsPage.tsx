@@ -330,18 +330,6 @@ export function SettingsPage({ section, onInvalid }: { section: number; onInvali
               {...register("freelancerPortfolio")}
             />
           </FormField>
-
-          <FormField
-            label="Usuario en el pie del PDF"
-            htmlFor="freelancerHandle"
-          >
-            <input
-              id="freelancerHandle"
-              className={inputClassName}
-              placeholder="Ej. tuusuario"
-              {...register("freelancerHandle")}
-            />
-          </FormField>
         </div>
       </section>
 

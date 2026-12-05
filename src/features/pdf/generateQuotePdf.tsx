@@ -1,24 +1,17 @@
 import { pdf } from "@react-pdf/renderer";
-import { documentDir, join } from "@tauri-apps/api/path";
+import { dirname, join } from "@tauri-apps/api/path";
 import { mkdir, writeFile } from "@tauri-apps/plugin-fs";
 import { calculateQuote } from "../../lib/calculate";
 import { generateQuoteNumber } from "../../lib/quoteNumber";
 import { getSettings, settingsToFreelancerProfile } from "../settings/db";
+import { clientQuoteDirectory, sanitizeFileNamePart } from "../clients/quoteDirectory";
 import { sumComplexityMultipliers } from "../quote/complexityMultipliers";
 import type { QuoteFormValues } from "../quote/schema";
 import { QuoteDocument } from "./QuoteDocument";
 
-const QUOTES_SUBFOLDER = "Cotizaciones";
-
-function sanitizeFileNamePart(value: string): string {
-  const cleaned = value.trim().replace(/[\\/:*?"<>|\x00-\x1f\x7f]+/g, "-");
-  // Bound by UTF-16 length on Windows, keeping each Unicode character intact.
-  const bounded = cleaned.match(/^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\uD800-\uDFFF]){0,72}/)?.[0] ?? "";
-  return bounded.replace(/[. ]+$/, "") || "cotizacion";
-}
-
 export interface PreparedQuotePdf {
   blob: Blob;
+  path: string;
   quoteNumber: string;
   date: Date;
   total: number;
@@ -52,7 +45,9 @@ export async function prepareQuotePdf(quote: QuoteFormValues): Promise<PreparedQ
     discountPercent: quote.discountPercent,
   });
 
-  return { blob, quoteNumber, date, total };
+  const fileName = `${quoteNumber} - ${sanitizeFileNamePart(quote.clientName)}.pdf`;
+  const path = await join(await clientQuoteDirectory(quote.clientName), fileName);
+  return { blob, path, quoteNumber, date, total };
 }
 
 /** Guarda exactamente el PDF previsualizado, o prepara uno para una exportación directa. */
@@ -60,12 +55,9 @@ export async function generateAndSaveQuotePdf(
   quote: QuoteFormValues,
   prepared?: PreparedQuotePdf,
 ): Promise<GeneratedQuotePdf> {
-  const { blob, quoteNumber, total } = prepared ?? await prepareQuotePdf(quote);
-  const quotesDir = await join(await documentDir(), QUOTES_SUBFOLDER);
-  await mkdir(quotesDir, { recursive: true });
+  const { blob, path, quoteNumber, total } = prepared ?? await prepareQuotePdf(quote);
+  await mkdir(await dirname(path), { recursive: true });
 
-  const fileName = `${quoteNumber} - ${sanitizeFileNamePart(quote.clientName)}.pdf`;
-  const path = await join(quotesDir, fileName);
   await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
 
   return { path, quoteNumber, total };

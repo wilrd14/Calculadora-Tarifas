@@ -20,10 +20,11 @@ function scopeDifference(items: ScopeItem[], baseline: ScopeItem[]): ScopeItem[]
   });
 }
 
-export function RevisionDetails({ record, source, showSource }: {
+export function RevisionDetails({ record, source, showSource, onBack }: {
   record: QuoteHistoryRecord;
   source?: QuoteHistoryRecord;
   showSource: () => void;
+  onBack: () => void;
 }) {
   const added = source ? scopeDifference(record.items, source.items) : [];
   const removed = source ? scopeDifference(source.items, record.items) : [];
@@ -33,13 +34,15 @@ export function RevisionDetails({ record, source, showSource }: {
     : 0;
 
   return (
-    <details className="mt-3 border-t border-border pt-2 text-sm lg:col-span-2">
-      <summary className="font-medium text-accent">Ver cambios de la revisión</summary>
-      <div className="mt-2 space-y-2 text-text-soft">
-        <p className="wrap-anywhere">Versión de origen: {record.revisionOf}</p>
+    <section className="settings-card" aria-labelledby="revision-heading">
+      <header>
+        <h2 id="revision-heading" className="text-xl font-bold">Revisión de cotización</h2>
+        <p className="text-sm text-text-soft wrap-anywhere">{record.projectName} · {record.clientName}</p>
+      </header>
+      <div className="space-y-3 text-text-soft">
         {source ? (
           <>
-            <button type="button" className="text-accent underline" onClick={showSource}>Ver cotización de origen</button>
+            <h3 className="font-bold text-text">Cambios en el alcance y los totales</h3>
             <p className="tabular-nums">
               Total anterior {formatCurrency(source.total, source.currency as Currency)} {source.currency}
               {" → "}
@@ -60,7 +63,15 @@ export function RevisionDetails({ record, source, showSource }: {
           </>
         ) : <p>La cotización de origen no está disponible en este historial.</p>}
       </div>
-    </details>
+      <div className="border-t border-border pt-4">
+        <h3 className="font-bold text-text">Cotización de origen</h3>
+        <p className="my-2 text-text-soft wrap-anywhere">{record.revisionOf}</p>
+        <div className="flex flex-wrap gap-2">
+          {source && <button type="button" className="secondary-action" onClick={showSource}>Ver cotización de origen</button>}
+          <button type="button" className="secondary-action" onClick={onBack}>Volver al historial</button>
+        </div>
+      </div>
+    </section>
   );
 }
 

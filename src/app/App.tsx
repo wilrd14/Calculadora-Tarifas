@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
-import { FormField, SectionHeading, inputClassName } from "../components/FormField";
+import { FormField, inputClassName } from "../components/FormField";
 import { draftTitle, formatDraftTime, useDrafts } from "../features/drafts/useDrafts";
 import { BackupSection } from "../features/settings/BackupSection";
+import { UpdateSection } from "../features/settings/UpdateSection";
 import { QuoteForm } from "../features/quote/QuoteForm";
 import type { QuoteFormValues } from "../features/quote/schema";
 
@@ -22,6 +23,8 @@ const tabs = {
   settings: "Configuración",
 } as const;
 
+const settingsSections = ["Tarifa y moneda", "Perfil para el PDF", "Pagos", "Respaldo y datos", "Actualizaciones"] as const;
+
 type Tab = keyof typeof tabs;
 type Theme = "light" | "dark";
 
@@ -39,11 +42,14 @@ function readTheme(): Theme {
 export default function App() {
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const settingsBusy = backupBusy || updateBusy;
   const [restoreNotice, setRestoreNotice] = useState(() => {
     try { return sessionStorage.getItem(restoreNoticeKey) ?? ""; }
     catch { return ""; }
   });
   const [tab, setTab] = useState<Tab>("quote");
+  const [settingsSection, setSettingsSection] = useState(0);
   const { drafts, activeId, setActiveId, loadState, skipped, reload, create, discard, keep, schedule, flush } = useDrafts();
   const [visitedDraftIds, setVisitedDraftIds] = useState<string[]>([]);
   const activeDraft = drafts.find(({ id }) => id === activeId);
@@ -93,6 +99,23 @@ export default function App() {
     }
   }
 
+  function appearanceControl(id: string) {
+    return (
+      <FormField label="Apariencia" htmlFor={id}>
+        <select
+          id={id}
+          className={inputClassName}
+          value={theme}
+          disabled={settingsBusy}
+          onChange={(event) => changeTheme(event.target.value === "dark" ? "dark" : "light")}
+        >
+          <option value="light">Claro</option>
+          <option value="dark">Oscuro</option>
+        </select>
+      </FormField>
+    );
+  }
+
   const draftLoadNotice = loadState === "loading" ? (
     <p role="status" className="text-sm text-text-soft">Cargando borradores…</p>
   ) : loadState === "error" ? (
@@ -108,22 +131,29 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <header className="app-brand">
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
-          <rect x="4.5" y="3" width="15" height="18" rx="3" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M8 8h8m-8 5h2m4 0h2m-8 4h2m4 0h2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-        <span>Cotizo</span>
-      </header>
-      <nav className="app-nav" aria-label="Secciones">
-        {(Object.keys(tabs) as Tab[]).map((id) => (
-          <button key={id} type="button" aria-current={tab === id ? "page" : undefined} disabled={backupBusy} onClick={() => setTab(id)}>
-            {tabs[id]}
-          </button>
-        ))}
-      </nav>
+      <aside className="app-sidebar">
+        <header className="app-brand">
+          <span className="app-mark amount" aria-hidden="true">ct /</span>
+          <span>Calculadora<br className="desktop-brand-break" /> de Tarifas</span>
+        </header>
+        <nav className="app-nav" aria-label="Secciones">
+          {(Object.keys(tabs) as Tab[]).map((id) => (
+            <button key={id} type="button" aria-current={tab === id ? "page" : undefined} disabled={settingsBusy} onClick={() => setTab(id)}>
+              {tabs[id]}
+            </button>
+          ))}
+        </nav>
+        <div className="app-appearance">
+          {appearanceControl("app-theme")}
+        </div>
+      </aside>
       <main className="app-sheet" id="main-content">
-        <h1 className="page-title">{tabs[tab]}</h1>
+        <header className="page-heading">
+          <h1 className="page-title">{tabs[tab]}</h1>
+          {tab === "quote" && activeDraft?.projectName.trim() && (
+            <p className="text-text-soft wrap-anywhere">{activeDraft.projectName.trim()}</p>
+          )}
+        </header>
         {restoreNotice && (
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <p role="status" className="text-success wrap-anywhere">Respaldo restaurado. Copia previa: {restoreNotice}</p>
@@ -139,7 +169,7 @@ export default function App() {
             {activeDraft && (drafts.length > 1 || recoverableDrafts.length > 0) && (
               <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
                 {drafts.length > 1 && (
-                  <FormField label="Borrador" htmlFor="activeDraft" className="min-w-0 max-w-full">
+                  <FormField label="Cambiar borrador" htmlFor="activeDraft" className="min-w-0 max-w-full">
                     <select
                       id="activeDraft"
                       className={inputClassName}
@@ -228,32 +258,37 @@ export default function App() {
           </section>
         )}
         {tab === "settings" && (
-          <section className="mb-7 grid max-w-5xl items-start gap-3 border-b border-border pb-7 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] lg:gap-6">
-            <SectionHeading>Apariencia</SectionHeading>
-            <div className="rounded-lg border border-border bg-well p-4">
-              <FormField label="Tema" htmlFor="app-theme">
-                <select
-                  id="app-theme"
-                  className={inputClassName}
-                  value={theme}
-                  disabled={backupBusy}
-                  onChange={(event) => changeTheme(event.target.value === "dark" ? "dark" : "light")}
-                >
-                  <option value="light">Claro</option>
-                  <option value="dark">Oscuro</option>
-                </select>
-              </FormField>
-            </div>
-          </section>
+          <nav className="settings-nav" aria-label="Secciones de configuración">
+            {settingsSections.map((label, index) => (
+              <button key={label} type="button" aria-current={settingsSection === index ? "page" : undefined}
+                disabled={settingsBusy} onClick={() => setSettingsSection(index)}>
+                {label}
+              </button>
+            ))}
+          </nav>
         )}
         <Suspense fallback={<p role="status" className="text-sm text-text-soft">Cargando {tabs[tab].toLowerCase()}…</p>}>
           {tab === "history" && <HistoryList onCreateDraft={handleHistoryDraft} />}
           {tab === "clients" && <ClientsPage />}
-          {tab === "settings" && <div inert={backupBusy}><SettingsPage /></div>}
+          {tab === "settings" && <div inert={settingsBusy} hidden={settingsSection >= 3}>
+            <SettingsPage section={settingsSection} onInvalid={() => setSettingsSection(0)} />
+          </div>}
         </Suspense>
-        {tab === "settings" && (
-          <BackupSection theme={theme} flushDrafts={flush} onBusy={setBackupBusy} onRestored={finishRestore} />
+        {tab === "settings" && settingsSection === 0 && (
+          <section className="settings-card mt-7 max-w-5xl">
+            <div className="max-w-sm">
+          {appearanceControl("settings-theme")}
+            </div>
+          </section>
         )}
+        {tab === "settings" && (
+          <div hidden={settingsSection !== 3}>
+            <BackupSection theme={theme} flushDrafts={flush} onBusy={setBackupBusy} onRestored={finishRestore} />
+          </div>
+        )}
+        <div hidden={tab !== "settings" || settingsSection !== 4}>
+          <UpdateSection flushDrafts={flush} onBusy={setUpdateBusy} />
+        </div>
       </main>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FormField, inputClassName } from "../../components/FormField";
 import { addClient, deleteClient, listClients, type Client } from "./db";
+import { ensureClientQuoteDirectory } from "./quoteDirectory";
 
 type LoadState =
   | { kind: "loading" }
@@ -23,6 +24,7 @@ export function ClientsPage() {
   const [formError, setFormError] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingFolder, setPendingFolder] = useState("");
 
   async function refresh() {
     try {
@@ -42,21 +44,42 @@ export function ClientsPage() {
     refresh();
   }, []);
 
+  async function createQuoteFolder(clientName: string) {
+    try {
+      await ensureClientQuoteDirectory(clientName);
+      setPendingFolder("");
+      setNotice("Cliente guardado. Carpeta de cotizaciones disponible.");
+    } catch (error) {
+      console.error("Error creando la carpeta de cotizaciones:", error);
+      setPendingFolder(clientName);
+    }
+  }
+
   async function handleAdd(event: FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return;
+    const clientName = name.trim();
+    if (!clientName || saving) return;
     setSaving(true);
     setFormError("");
     setNotice("");
     try {
-      await addClient(name, contact);
+      await addClient(clientName, contact);
       setName("");
       setContact("");
+      await createQuoteFolder(clientName);
       await refresh();
-      setNotice("Cliente guardado.");
     } catch (error) {
       console.error("Error guardando el cliente:", error);
       setFormError("No se pudo guardar el cliente. Intenta de nuevo.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function retryFolder() {
+    setSaving(true);
+    try {
+      await createQuoteFolder(pendingFolder);
     } finally {
       setSaving(false);
     }
@@ -101,10 +124,10 @@ export function ClientsPage() {
     <div className="space-y-7">
       <form
         onSubmit={handleAdd}
-        className="space-y-3 rounded-lg border border-border bg-surface-raised p-4"
+        className="settings-card"
       >
-        <h2 className="font-semibold">Agregar cliente</h2>
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+        <h2 className="text-lg font-bold">Agregar cliente</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
           <FormField label="Nombre o empresa" htmlFor="newClientName">
             <input
               id="newClientName"
@@ -128,12 +151,22 @@ export function ClientsPage() {
           <button
             type="submit"
             disabled={saving || deleting !== null || !name.trim()}
-            className="rounded-md bg-text px-4 py-2 text-sm font-medium text-surface hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="primary-action justify-self-start sm:col-span-2"
           >
-            {saving ? "Guardando…" : "Agregar"}
+            {saving ? "Guardando…" : "Guardar cliente"}
           </button>
         </div>
         {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
+        {pendingFolder && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-sm text-danger wrap-anywhere">
+              Se guardó el contacto de {pendingFolder}. No se pudo crear su carpeta de cotizaciones.
+            </p>
+            <button type="button" className="secondary-action" disabled={saving || deleting !== null} onClick={() => void retryFolder()}>
+              Reintentar carpeta
+            </button>
+          </div>
+        )}
       </form>
 
       <section aria-labelledby="saved-clients-heading" className="space-y-3">
@@ -150,7 +183,7 @@ export function ClientsPage() {
             Los clientes que cotices aparecerán aquí. También puedes agregar uno ahora.
           </p>
         ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border">
+          <ul className="surface-list">
             {clients.map((client) => (
               <li
                 key={client.id}
@@ -167,7 +200,7 @@ export function ClientsPage() {
                   aria-label={`Eliminar a ${client.name}`}
                   disabled={saving || deleting !== null}
                   onClick={() => handleDelete(client.id)}
-                  className="rounded-md px-3 py-2 text-sm text-text-soft hover:bg-surface-raised hover:text-danger disabled:opacity-60"
+                  className="secondary-action text-danger"
                 >
                   {deleting === client.id ? "Eliminando…" : "Eliminar"}
                 </button>

@@ -31,11 +31,12 @@ function searchText(value: string) {
     .toLocaleLowerCase("es-DO");
 }
 
-const actionClassName =
-  "rounded-md border border-border px-3 py-2 text-sm font-medium text-text hover:bg-surface-raised disabled:opacity-60";
+const actionClassName = "secondary-action";
 
 /** Listado del historial de cotizaciones: estado editable y duplicar como plantilla. */
 export function HistoryList({ onCreateDraft }: HistoryListProps) {
+  const [actionsId, setActionsId] = useState<string | null>(null);
+  const [revisionId, setRevisionId] = useState<string | null>(null);
   const [records, setRecords] = useState<QuoteHistoryRecord[]>([]);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -144,9 +145,25 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
     );
   }
 
+  const revision = revisionId ? recordsById.get(revisionId) : undefined;
+  if (revision) {
+    return (
+      <RevisionDetails
+        record={revision}
+        source={revision.revisionOf ? recordsById.get(revision.revisionOf) : undefined}
+        showSource={() => {
+          setSearch(revision.revisionOf ?? "");
+          setStatusFilter("");
+          setRevisionId(null);
+        }}
+        onBack={() => setRevisionId(null)}
+      />
+    );
+  }
+
   return (
     <section className="space-y-4" aria-label="Cotizaciones guardadas">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
+      <div className="settings-card sm:grid-cols-[minmax(0,1fr)_11rem]">
         <FormField label="Buscar por cliente, proyecto o número" htmlFor="quote-history-search">
           <input
             id="quote-history-search"
@@ -186,7 +203,7 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
           </button>
         </div>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border">
+        <ul className="surface-list">
           {filteredRecords.map((record) => (
             <li key={record.id} className="px-4 py-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-6">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -200,29 +217,12 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                   </p>
                   <p className="mt-1 wrap-anywhere text-xs text-text-faint">{record.id}</p>
                 </div>
-                <p className="max-w-full break-words text-right text-sm font-semibold tabular-nums">
+                <p className="max-w-full break-words text-right text-sm amount">
                   {formatCurrency(record.total, record.currency as Currency)}
                 </p>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 lg:mt-0">
-                <select
-                  aria-label={`Estado de ${record.projectName}`}
-                  value={record.status}
-                  disabled={pendingStatuses[record.id] || opening[record.id]}
-                  onChange={(event) =>
-                    handleStatusChange(
-                      record.id,
-                      event.target.value as QuoteStatus,
-                    )
-                  }
-                  className="mr-auto rounded-md border border-border bg-well px-3 py-2 text-sm disabled:opacity-60"
-                >
-                  {QUOTE_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
+                <span className="history-status">{record.status}</span>
                 <button
                   type="button"
                   aria-label={`Abrir PDF de ${record.projectName}`}
@@ -232,32 +232,60 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                 >
                   {opening[record.id] ? "Abriendo…" : "Abrir PDF"}
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Crear revisión de ${record.projectName}`}
-                  onClick={() => onCreateDraft({ ...historyRecordToFormValues(record), revisionOf: record.id })}
-                  className={actionClassName}
-                >
-                  Crear revisión
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Duplicar cotización de ${record.projectName}`}
-                  onClick={() => onCreateDraft(historyRecordToFormValues(record))}
-                  className={actionClassName}
-                >
-                  Duplicar
+                <button type="button" className="secondary-action"
+                  aria-label={`Acciones para ${record.projectName}`}
+                  aria-expanded={actionsId === record.id}
+                  onClick={() => setActionsId(actionsId === record.id ? null : record.id)}>
+                  Acciones
                 </button>
               </div>
-              {record.revisionOf && (
-                <RevisionDetails
-                  record={record}
-                  source={recordsById.get(record.revisionOf)}
-                  showSource={() => {
-                    setSearch(record.revisionOf ?? "");
-                    setStatusFilter("");
-                  }}
-                />
+              {actionsId === record.id && (
+                <div className="history-actions lg:col-span-2">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <button
+                      type="button"
+                      aria-label={`Crear revisión de ${record.projectName}`}
+                      onClick={() => onCreateDraft({ ...historyRecordToFormValues(record), revisionOf: record.id })}
+                      className={actionClassName}
+                    >
+                      Crear revisión
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Duplicar cotización de ${record.projectName}`}
+                      onClick={() => onCreateDraft(historyRecordToFormValues(record))}
+                      className={actionClassName}
+                    >
+                      Duplicar
+                    </button>
+                    {record.revisionOf && (
+                      <button type="button" className="secondary-action" onClick={() => setRevisionId(record.id)}>
+                        Ver cambios de la revisión
+                      </button>
+                    )}
+                    <label className="grid gap-1 font-bold text-sm">
+                      Cambiar estado
+                      <select
+                        aria-label={`Estado de ${record.projectName}`}
+                        value={record.status}
+                        disabled={pendingStatuses[record.id] || opening[record.id]}
+                        onChange={(event) =>
+                          handleStatusChange(
+                            record.id,
+                            event.target.value as QuoteStatus,
+                          )
+                        }
+                        className={inputClassName}
+                      >
+                        {QUOTE_STATUSES.map((status) => (
+                          <option key={status} value={status}>
+                            {status}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
               )}
               {errors[record.id] && (
                 <p role="alert" className="mt-2 text-sm text-danger lg:col-span-2">

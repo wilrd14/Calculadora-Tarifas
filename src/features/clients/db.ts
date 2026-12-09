@@ -1,10 +1,20 @@
 import { getDb } from "../../lib/db";
+import type { Currency } from "../../lib/currency";
 
 export interface Client {
   id: string;
   name: string;
   contact: string;
   createdAt: string;
+  /** Tarifa por hora propia del cliente; null = usar la de Configuración. */
+  hourlyRate: number | null;
+  hourlyRateCurrency: Currency | null;
+}
+
+/** Tarifa opcional de un cliente (ambos null = sin tarifa propia). */
+export interface ClientRate {
+  hourlyRate: number | null;
+  hourlyRateCurrency: Currency | null;
 }
 
 interface RawClientRow {
@@ -12,6 +22,8 @@ interface RawClientRow {
   name: string;
   contact: string;
   created_at: string;
+  hourly_rate: number | null;
+  hourly_rate_currency: Currency | null;
 }
 
 function mapRow(row: RawClientRow): Client {
@@ -20,6 +32,8 @@ function mapRow(row: RawClientRow): Client {
     name: row.name,
     contact: row.contact,
     createdAt: row.created_at,
+    hourlyRate: row.hourly_rate,
+    hourlyRateCurrency: row.hourly_rate_currency,
   };
 }
 
@@ -66,25 +80,35 @@ export async function upsertClientByName(
 }
 
 /** Agrega un cliente manualmente desde la pantalla de Clientes. */
-export async function addClient(name: string, contact: string): Promise<void> {
-  return upsertClientByName(name, contact);
+export async function addClient(
+  name: string,
+  contact: string,
+  rate: ClientRate,
+): Promise<void> {
+  await upsertClientByName(name, contact);
+  if (rate.hourlyRate === null) return; // no pisar la tarifa de un cliente existente
+  const db = await getDb();
+  await db.execute(
+    "UPDATE clients SET hourly_rate = $1, hourly_rate_currency = $2 WHERE name = $3",
+    [rate.hourlyRate, rate.hourlyRateCurrency, name.trim()],
+  );
 }
 
-/** Edita nombre y contacto. Lanza un Error con mensaje en español si el nombre ya existe (UNIQUE). */
+/** Edita nombre, contacto y tarifa. Lanza un Error con mensaje en español si el nombre ya existe (UNIQUE). */
 export async function updateClient(
   id: string,
   name: string,
   contact: string,
+  rate: ClientRate,
 ): Promise<void> {
   const trimmedName = name.trim();
   if (!trimmedName) throw new Error("El nombre no puede estar vacío.");
   const db = await getDb();
   try {
-    await db.execute("UPDATE clients SET name = $1, contact = $2 WHERE id = $3", [
-      trimmedName,
-      contact.trim(),
-      id,
-    ]);
+    await db.execute(
+      "UPDATE clients SET name = $1, contact = $2, hourly_rate = $3, hourly_rate_currency = $4 WHERE id = $5",
+      [trimmedName, contact.trim(), rate.hourlyRate, rate.hourlyRateCurrency, id],
+    );
   } catch (error) {
     if (String(error).includes("UNIQUE")) {
       throw new Error("Ya existe un cliente con ese nombre.");

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FormField, inputClassName } from "../../components/FormField";
-import { formatCurrency, type Currency } from "../../lib/currency";
+import { CURRENCIES, formatCurrency, type Currency } from "../../lib/currency";
 import {
   addClient,
   deleteClient,
@@ -9,7 +9,50 @@ import {
   updateClient,
   type Client,
   type ClientQuoteStats,
+  type ClientRate,
 } from "./db";
+
+/** Texto vacío = sin tarifa propia; si no, debe ser un número > 0. */
+function parseRate(text: string, currency: Currency): ClientRate | null {
+  if (!text.trim()) return { hourlyRate: null, hourlyRateCurrency: null };
+  const value = Number(text);
+  return Number.isFinite(value) && value > 0
+    ? { hourlyRate: value, hourlyRateCurrency: currency }
+    : null;
+}
+const RATE_ERROR = "La tarifa por hora debe ser un número mayor que 0 (o déjala vacía).";
+
+function RateInputs({ idPrefix, rate, currency, onRate, onCurrency }: {
+  idPrefix: string;
+  rate: string;
+  currency: Currency;
+  onRate: (v: string) => void;
+  onCurrency: (v: Currency) => void;
+}) {
+  return (
+    <div className="flex gap-2">
+      <input
+        id={`${idPrefix}Rate`}
+        aria-label="Tarifa por hora"
+        type="number"
+        step="0.01"
+        min="0"
+        placeholder="Tarifa por hora (opcional)"
+        className={inputClassName}
+        value={rate}
+        onChange={(event) => onRate(event.target.value)}
+      />
+      <select
+        aria-label="Moneda de la tarifa"
+        className={`${inputClassName} w-24`}
+        value={currency}
+        onChange={(event) => onCurrency(event.target.value as Currency)}
+      >
+        {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+    </div>
+  );
+}
 
 type LoadState =
   | { kind: "loading" }
@@ -38,11 +81,17 @@ export function ClientsPage() {
   const [editName, setEditName] = useState("");
   const [editContact, setEditContact] = useState("");
   const [editError, setEditError] = useState("");
+  const [newRate, setNewRate] = useState("");
+  const [newRateCurrency, setNewRateCurrency] = useState<Currency>("DOP");
+  const [editRate, setEditRate] = useState("");
+  const [editRateCurrency, setEditRateCurrency] = useState<Currency>("DOP");
 
   function startEdit(client: Client) {
     setEditingId(client.id);
     setEditName(client.name);
     setEditContact(client.contact);
+    setEditRate(client.hourlyRate === null ? "" : String(client.hourlyRate));
+    setEditRateCurrency(client.hourlyRateCurrency ?? "DOP");
     setEditError("");
   }
 
@@ -50,8 +99,13 @@ export function ClientsPage() {
     event.preventDefault();
     if (!editingId) return;
     setEditError("");
+    const rate = parseRate(editRate, editRateCurrency);
+    if (!rate) {
+      setEditError(RATE_ERROR);
+      return;
+    }
     try {
-      await updateClient(editingId, editName, editContact);
+      await updateClient(editingId, editName, editContact, rate);
       setEditingId(null);
       await refresh();
       setNotice("Cliente actualizado.");
@@ -90,13 +144,19 @@ export function ClientsPage() {
   async function handleAdd(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
+    const rate = parseRate(newRate, newRateCurrency);
+    if (!rate) {
+      setFormError(RATE_ERROR);
+      return;
+    }
     setSaving(true);
     setFormError("");
     setNotice("");
     try {
-      await addClient(name, contact);
+      await addClient(name, contact, rate);
       setName("");
       setContact("");
+      setNewRate("");
       await refresh();
       setNotice("Cliente guardado.");
     } catch (error) {
@@ -154,7 +214,7 @@ export function ClientsPage() {
         className="space-y-3 rounded-lg border border-border bg-surface-raised p-4"
       >
         <h2 className="font-semibold">Agregar cliente</h2>
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
           <FormField label="Nombre o empresa" htmlFor="newClientName">
             <input
               id="newClientName"
@@ -172,6 +232,16 @@ export function ClientsPage() {
               placeholder="Email o teléfono"
               value={contact}
               onChange={(event) => setContact(event.target.value)}
+            />
+          </FormField>
+
+          <FormField label="Tarifa por hora" htmlFor="newClientRate">
+            <RateInputs
+              idPrefix="newClient"
+              rate={newRate}
+              currency={newRateCurrency}
+              onRate={setNewRate}
+              onCurrency={setNewRateCurrency}
             />
           </FormField>
 
@@ -218,7 +288,7 @@ export function ClientsPage() {
                 return (
                   <li key={client.id} className="px-4 py-3">
                     <form onSubmit={handleSaveEdit} className="space-y-2">
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-3 sm:grid-cols-3">
                         <input
                           aria-label="Nombre o empresa"
                           className={inputClassName}
@@ -232,6 +302,13 @@ export function ClientsPage() {
                           placeholder="Email o teléfono"
                           value={editContact}
                           onChange={(event) => setEditContact(event.target.value)}
+                        />
+                        <RateInputs
+                          idPrefix="editClient"
+                          rate={editRate}
+                          currency={editRateCurrency}
+                          onRate={setEditRate}
+                          onCurrency={setEditRateCurrency}
                         />
                       </div>
                       {editError && <p role="alert" className="text-sm text-danger">{editError}</p>}
@@ -266,6 +343,11 @@ export function ClientsPage() {
                   <p className="mt-1 break-words text-sm text-text-soft">
                     {client.contact || "Sin contacto"}
                   </p>
+                  {client.hourlyRate !== null && client.hourlyRateCurrency && (
+                    <p className="mt-1 break-words text-sm text-text-soft">
+                      Tarifa: {formatCurrency(client.hourlyRate, client.hourlyRateCurrency)}/h
+                    </p>
+                  )}
                   <p className="mt-1 break-words text-sm text-text-faint">
                     {s
                       ? `${s.count === 1 ? "1 cotización" : `${s.count} cotizaciones`} · ${Object.entries(

@@ -220,6 +220,14 @@ fn database_migrations() -> Vec<SqlxMigration> {
             sql: "ALTER TABLE settings ADD COLUMN next_quote_number INTEGER NOT NULL DEFAULT 1;",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 14,
+            description: "add_client_hourly_rate",
+            // NULL = usar la tarifa global de Configuración.
+            sql: "ALTER TABLE clients ADD COLUMN hourly_rate REAL;
+                ALTER TABLE clients ADD COLUMN hourly_rate_currency TEXT;",
+            kind: MigrationKind::Up,
+        },
     ]
     .into_iter()
     .map(|migration| {

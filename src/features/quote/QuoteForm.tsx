@@ -171,6 +171,14 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     if (client) {
       setValue("clientName", client.name, { shouldDirty: true });
       setValue("clientContact", client.contact, { shouldDirty: true });
+      if (client.hourlyRate !== null && client.hourlyRateCurrency) {
+        // Tarifa propia en su moneda tal cual: sin conversión, y se descarta la base de conversión previa.
+        conversionBase.current = null;
+        setValue("hourlyRate", client.hourlyRate, { shouldDirty: true, shouldValidate: true });
+        setValue("currency", client.hourlyRateCurrency, { shouldDirty: true });
+        // setValue no dispara onChange del select: aplica aparte el cambio de cuenta de transferencia.
+        switchTransferAccount(client.hourlyRateCurrency);
+      }
     }
   }
 
@@ -243,15 +251,19 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     }
   }
 
-  function handleCurrencyChange(event: ChangeEvent<HTMLSelectElement>) {
-    const currency = event.target.value as Currency;
-    // Cambia a la cuenta de la nueva moneda si el texto está vacío, es el autorrelleno o es la cuenta
-    // guardada de la otra moneda; si el usuario lo editó a mano, se respeta.
+  // Cambia a la cuenta de la nueva moneda si el texto está vacío, es el autorrelleno o es la cuenta
+  // guardada de la otra moneda; si el usuario lo editó a mano, se respeta.
+  function switchTransferAccount(currency: Currency) {
     const other = currency === "USD" ? "DOP" : "USD";
     if ((getValues("transferDetails") ?? "") === savedAccounts.current[other]) {
       autoFilled.current.transferDetails = savedAccounts.current[other];
     }
     fillFromSettings("transferDetails", savedAccounts.current[currency]);
+  }
+
+  function handleCurrencyChange(event: ChangeEvent<HTMLSelectElement>) {
+    const currency = event.target.value as Currency;
+    switchTransferAccount(currency);
     if (!exchangeRate) return;
     const amount = Number(getValues("hourlyRate"));
     if (!Number.isFinite(amount)) return;

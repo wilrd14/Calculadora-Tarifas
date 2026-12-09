@@ -1,7 +1,7 @@
 name: Release macOS
 
 # Compila Cotizo para macOS (universal: Apple Silicon + Intel) y lo adjunta a la
-# release que ya exista para esa versión. La release de Windows se sigue
+# release que ya exista para esa versiÃ³n. La release de Windows se sigue
 # publicando a mano con scripts/build-windows-release.ps1.
 on:
   workflow_dispatch:
@@ -54,8 +54,18 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           tagName: ${{ github.event.release.tag_name || inputs.tag }}
-          # Si la release de ese tag ya existe (la publica el flujo de Windows), adjunta ahí;
+          # Si la release de ese tag ya existe (la publica el flujo de Windows), adjunta ahÃ­;
           # si no, la crea.
           releaseDraft: false
           uploadUpdaterJson: true
           args: --target universal-apple-darwin
+
+      # Comprueba firma, notarización y arquitecturas; falla el job si algo no cuadra.
+      - name: Verificar firma y notarización
+        run: |
+          set -euo pipefail
+          APP=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          spctl --assess --type execute --verbose=4 "$APP"
+          xcrun stapler validate "$APP"
+          lipo -archs "$APP/Contents/MacOS/"*

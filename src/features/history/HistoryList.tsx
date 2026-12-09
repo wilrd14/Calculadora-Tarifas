@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { exists } from "@tauri-apps/plugin-fs";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { RevisionDetails } from "./RevisionDetails";
+import { expiryBadge } from "./expiry";
 import { FormField, inputClassName } from "../../components/FormField";
 import { formatCurrency, type Currency } from "../../lib/currency";
 import type { QuoteFormValues } from "../quote/schema";
@@ -41,15 +42,22 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [pendingStatuses, setPendingStatuses] = useState<Record<string, boolean>>({});
   const [opening, setOpening] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const recordsById = new Map(records.map((record) => [record.id, record]));
   const query = searchText(search.trim());
+  const fromTime = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : -Infinity;
+  // "hasta" es inclusivo: tope = inicio del día siguiente.
+  const toTime = dateTo ? new Date(`${dateTo}T00:00:00`).getTime() + 86_400_000 : Infinity;
   const filteredRecords = records.filter(
     (record) =>
       (!statusFilter || record.status === statusFilter) &&
+      new Date(record.createdAt).getTime() >= fromTime &&
+      new Date(record.createdAt).getTime() < toTime &&
       searchText(`${record.projectName} ${record.clientName} ${record.id}`).includes(query),
   );
 
@@ -146,7 +154,7 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
 
   return (
     <section className="space-y-4" aria-label="Cotizaciones guardadas">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_11rem_11rem]">
         <FormField label="Buscar por cliente, proyecto o número" htmlFor="quote-history-search">
           <input
             id="quote-history-search"
@@ -167,6 +175,12 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
             {QUOTE_STATUSES.map((status) => <option key={status}>{status}</option>)}
           </select>
         </FormField>
+        <FormField label="Desde" htmlFor="quote-history-from">
+          <input id="quote-history-from" type="date" className={inputClassName} value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} />
+        </FormField>
+        <FormField label="Hasta" htmlFor="quote-history-to">
+          <input id="quote-history-to" type="date" className={inputClassName} value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} />
+        </FormField>
       </div>
       <p role="status" className="text-sm text-text-soft">
         {filteredRecords.length === 1 ? "1 cotización" : `${filteredRecords.length} cotizaciones`}
@@ -180,6 +194,8 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
             onClick={() => {
               setSearch("");
               setStatusFilter("");
+              setDateFrom("");
+              setDateTo("");
             }}
           >
             Limpiar filtros
@@ -187,7 +203,9 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
         </div>
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
-          {filteredRecords.map((record) => (
+          {filteredRecords.map((record) => {
+            const badge = expiryBadge(record.status, record.createdAt);
+            return (
             <li key={record.id} className="px-4 py-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-6">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0 flex-[1_1_12rem]">
@@ -199,6 +217,11 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                     </time>
                   </p>
                   <p className="mt-1 wrap-anywhere text-xs text-text-faint">{record.id}</p>
+                  {badge && (
+                    <span className={`mt-1 inline-block rounded-md border px-2 py-0.5 text-xs font-medium ${badge.expired ? "border-danger text-danger" : "border-accent text-accent"}`}>
+                      {badge.label}
+                    </span>
+                  )}
                 </div>
                 <p className="max-w-full break-words text-right text-sm font-semibold tabular-nums">
                   {formatCurrency(record.total, record.currency as Currency)}
@@ -265,7 +288,8 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                 </p>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>

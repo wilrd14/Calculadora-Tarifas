@@ -15,9 +15,14 @@ const ClientsPage = lazy(() =>
   import("../features/clients/ClientsPage").then(({ ClientsPage }) => ({ default: ClientsPage })),
 );
 
+const StatsPage = lazy(() =>
+  import("../features/stats/StatsPage").then(({ StatsPage }) => ({ default: StatsPage })),
+);
+
 const tabs = {
   quote: "Nueva cotización",
   history: "Historial",
+  stats: "Estadísticas",
   clients: "Clientes",
   settings: "Configuración",
 } as const;
@@ -248,6 +253,7 @@ export default function App() {
         )}
         <Suspense fallback={<p role="status" className="text-sm text-text-soft">Cargando {tabs[tab].toLowerCase()}…</p>}>
           {tab === "history" && <HistoryList onCreateDraft={handleHistoryDraft} />}
+          {tab === "stats" && <StatsPage />}
           {tab === "clients" && <ClientsPage />}
           {tab === "settings" && <div inert={backupBusy}><SettingsPage /></div>}
         </Suspense>

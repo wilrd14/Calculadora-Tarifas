@@ -70,6 +70,49 @@ export async function addClient(name: string, contact: string): Promise<void> {
   return upsertClientByName(name, contact);
 }
 
+/** Edita nombre y contacto. Lanza un Error con mensaje en español si el nombre ya existe (UNIQUE). */
+export async function updateClient(
+  id: string,
+  name: string,
+  contact: string,
+): Promise<void> {
+  const trimmedName = name.trim();
+  if (!trimmedName) throw new Error("El nombre no puede estar vacío.");
+  const db = await getDb();
+  try {
+    await db.execute("UPDATE clients SET name = $1, contact = $2 WHERE id = $3", [
+      trimmedName,
+      contact.trim(),
+      id,
+    ]);
+  } catch (error) {
+    if (String(error).includes("UNIQUE")) {
+      throw new Error("Ya existe un cliente con ese nombre.");
+    }
+    throw error;
+  }
+}
+
+export interface ClientQuoteStats {
+  count: number;
+  /** Total cotizado por moneda (ej. { DOP: 1000, USD: 50 }). */
+  totals: Record<string, number>;
+}
+
+/** Cotizaciones y total cotizado por cliente, agrupado por nombre (sin distinguir mayúsculas) a partir del historial. */
+export async function getClientQuoteStats(): Promise<Map<string, ClientQuoteStats>> {
+  const { listQuoteHistory } = await import("../history/db");
+  const stats = new Map<string, ClientQuoteStats>();
+  for (const q of await listQuoteHistory()) {
+    const key = q.clientName.trim().toLowerCase();
+    const s = stats.get(key) ?? { count: 0, totals: {} };
+    s.count += 1;
+    s.totals[q.currency] = (s.totals[q.currency] ?? 0) + q.total;
+    stats.set(key, s);
+  }
+  return stats;
+}
+
 export async function deleteClient(id: string): Promise<void> {
   const db = await getDb();
   await db.execute("DELETE FROM clients WHERE id = $1", [id]);

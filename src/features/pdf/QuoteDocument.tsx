@@ -146,8 +146,7 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
   const email = freelancer.email.trim();
   const phone = freelancer.phone.trim();
   const portfolio = freelancer.portfolio.trim();
-  const handle = freelancer.handle.trim();
-  const hasFreelancer = name || tagline || email || phone || portfolio || handle;
+  const hasFreelancer = name || tagline || email || phone || portfolio;
   const terms = quote.paymentTerms.trim();
   const delivery = quote.estimatedDelivery.trim();
   const description = quote.description.trim();
@@ -216,7 +215,6 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
                 {email && <Link src={`mailto:${email}`} style={[styles.detail, styles.link]}>{email}</Link>}
                 {phone && <Text style={styles.detail}>{phone}</Text>}
                 {portfolio && <Link src={toUrl(portfolio)} style={[styles.detail, styles.link]}>{portfolio}</Link>}
-                {handle && <Text style={styles.detail}>{handle}</Text>}
               </View>
             )}
             {quote.clientContact.trim() && (

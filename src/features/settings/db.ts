@@ -22,7 +22,6 @@ export interface FreelancerProfile {
   email: string;
   phone: string;
   portfolio: string;
-  handle: string;
 }
 
 export type AppSettings = SettingsFormValues & { exchangeRateCache: ExchangeRateCache | null };
@@ -201,6 +200,5 @@ export function settingsToFreelancerProfile(
     email: settings.freelancerEmail,
     phone: settings.freelancerPhone,
     portfolio: settings.freelancerPortfolio,
-    handle: settings.freelancerHandle,
   };
 }

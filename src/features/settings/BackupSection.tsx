@@ -83,8 +83,8 @@ export function BackupSection({ theme, flushDrafts, onBusy, onRestored }: Backup
   }
 
   return (
-    <section className="mt-7 max-w-5xl space-y-3 border-t border-border pt-6">
-      <SectionHeading>Respaldo y restauración</SectionHeading>
+    <section className="settings-card max-w-5xl">
+      <SectionHeading>Respaldo y datos</SectionHeading>
       <p className="text-sm text-text-soft">
         El respaldo reúne tus cotizaciones y sus PDF disponibles, clientes, borradores, plantillas y configuración.
       </p>

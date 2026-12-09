@@ -1,10 +1,10 @@
 import { pdf } from "@react-pdf/renderer";
 import { join } from "@tauri-apps/api/path";
-import { writeFile } from "@tauri-apps/plugin-fs";
+import { mkdir, writeFile } from "@tauri-apps/plugin-fs";
 import type { Currency } from "../../lib/currency";
 import type { PdfLanguage } from "./i18n";
 import { getSettings, settingsToFreelancerProfile } from "../settings/db";
-import { ensureClientDir, sanitizeFileNamePart } from "./generateQuotePdf";
+import { clientQuoteDirectory, sanitizeFileNamePart } from "../clients/quoteDirectory";
 import { ReceiptDocument } from "./ReceiptDocument";
 
 export interface ReceiptInput {
@@ -28,7 +28,8 @@ export async function generateAndSaveReceiptPdf(input: ReceiptInput): Promise<st
     <ReceiptDocument {...input} receiptNumber={receiptNumber} freelancer={settingsToFreelancerProfile(settings)} />,
   ).toBlob();
 
-  const dir = await ensureClientDir(input.clientName);
+  const dir = await clientQuoteDirectory(input.clientName);
+  await mkdir(dir, { recursive: true });
   // Sufijo con hora: varios recibos de una misma cotización (anticipo, cuotas) no se pisan.
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
   const path = await join(dir, `${receiptNumber} - ${sanitizeFileNamePart(input.clientName)} - ${stamp}.pdf`);

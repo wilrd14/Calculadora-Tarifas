@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 export const inputClassName =
-  "w-full min-w-0 rounded-md border border-control bg-surface px-3 py-2 text-sm text-text placeholder:text-text-faint focus:border-accent focus:ring-1 focus:ring-accent";
+  "w-full min-w-0 rounded-lg border border-control bg-bg px-3 py-2 text-sm text-text placeholder:text-text-faint focus:border-accent focus:ring-1 focus:ring-accent";
 
 interface FormFieldProps {
   label: string;
@@ -13,16 +13,18 @@ interface FormFieldProps {
 
 export function FormField({ label, htmlFor, error, children, className }: FormFieldProps) {
   const errorId = `${htmlFor}-error`;
-  const control = error && isValidElement(children)
-    ? cloneElement(children as ReactElement<{ "aria-invalid"?: boolean; "aria-describedby"?: string }>, {
-        "aria-invalid": true,
-        "aria-describedby": errorId,
-      })
-    : children;
+  let control = children;
+  if (error && isValidElement(children)) {
+    const element = children as ReactElement<{ "aria-invalid"?: boolean; "aria-describedby"?: string }>;
+    control = cloneElement(element, {
+      "aria-invalid": true,
+      "aria-describedby": [element.props["aria-describedby"], errorId].filter(Boolean).join(" "),
+    });
+  }
 
   return (
     <div className={className}>
-      <label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-text">
+      <label htmlFor={htmlFor} className="mb-1 block text-[13px] font-bold text-text">
         {label}
       </label>
       {control}
@@ -32,5 +34,5 @@ export function FormField({ label, htmlFor, error, children, className }: FormFi
 }
 
 export function SectionHeading({ children }: { children: ReactNode }) {
-  return <h2 className="text-base font-semibold text-text">{children}</h2>;
+  return <h2 className="text-lg font-bold text-text">{children}</h2>;
 }

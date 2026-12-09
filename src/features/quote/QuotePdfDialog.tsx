@@ -2,13 +2,15 @@ import { useEffect, useId, useRef } from "react";
 
 interface QuotePdfDialogProps {
   url: string;
+  path: string;
+  fileSaved?: boolean;
   exporting: boolean;
   error?: string;
   onClose: () => void;
   onExport: () => void;
 }
 
-export function QuotePdfDialog({ url, exporting, error, onClose, onExport }: QuotePdfDialogProps) {
+export function QuotePdfDialog({ url, path, fileSaved, exporting, error, onClose, onExport }: QuotePdfDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -35,13 +37,20 @@ export function QuotePdfDialog({ url, exporting, error, onClose, onExport }: Quo
           <button type="button" className="secondary-action" disabled={exporting} onClick={onClose}>
             Volver a editar
           </button>
-          <button type="button" className="primary-action" disabled={exporting} onClick={onExport}>
-            {exporting ? "Guardando PDF…" : "Guardar PDF"}
-          </button>
+
         </div>
       </header>
-      {error && <p className="border-b border-border px-4 py-2 text-danger" role="alert">{error}</p>}
-      <iframe className="pdf-dialog-document" title="Documento PDF de la cotización" src={url} />
+      <div className="pdf-dialog-body">
+        <iframe className="pdf-dialog-document" title="Documento PDF de la cotización" src={url} />
+        <aside className="pdf-export">
+          <h3 className="font-bold">Destino de guardado</h3>
+          <p className="mt-2 text-text-soft wrap-anywhere">{path}</p>
+          <button type="button" className="primary-action mt-4 w-full" disabled={exporting} onClick={onExport}>
+            {exporting ? "Guardando…" : fileSaved ? "Reintentar registro" : "Exportar PDF"}
+          </button>
+          {error && <p className="mt-3 text-danger" role="alert">{error}</p>}
+        </aside>
+      </div>
     </dialog>
   );
 }

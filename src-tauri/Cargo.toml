@@ -1,6 +1,6 @@
 [package]
 name = "calculadora-tarifas"
-version = "1.2.1"
+version = "1.4.0"
 description = "Calculadora de tarifas para cotizaciones freelance"
 authors = ["Williams"]
 edition = "2021"
@@ -27,6 +27,7 @@ serde_json = "1"
 tauri-plugin-fs = "2.5.2"
 tauri-plugin-sql = { version = "2.4.1", features = ["sqlite"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls-no-alpn", "json"] }
+tauri-plugin-updater = "2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

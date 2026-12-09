@@ -8,6 +8,7 @@ import {
   type ExchangeRateCache,
   type ExchangeRateSnapshot,
 } from "../../lib/exchangeRate";
+import { formatQuoteNumber } from "../../lib/quoteNumber";
 import type { SettingsFormValues } from "./schema";
 
 export type { ExchangeRateSnapshot } from "../../lib/exchangeRate";
@@ -21,7 +22,6 @@ export interface FreelancerProfile {
   email: string;
   phone: string;
   portfolio: string;
-  handle: string;
 }
 
 export type AppSettings = SettingsFormValues & { exchangeRateCache: ExchangeRateCache | null };
@@ -114,6 +114,30 @@ export async function saveSettings(settings: SettingsFormValues): Promise<void> 
   );
 }
 
+/** Siguiente consecutivo libre, sin reservarlo (la vista previa no gasta números). */
+export async function peekNextQuoteSequence(): Promise<number> {
+  const db = await getDb();
+  const rows = await db.select<{ next_quote_number: number }[]>(
+    "SELECT next_quote_number FROM settings WHERE id = $1",
+    [SETTINGS_ROW_ID],
+  );
+  let sequence = rows[0]?.next_quote_number ?? 1;
+  // Nunca devolver un id que ya exista en el historial.
+  while ((await db.select<unknown[]>("SELECT 1 FROM quotes WHERE id = $1", [formatQuoteNumber(sequence)])).length) {
+    sequence++;
+  }
+  return sequence;
+}
+
+/** Reserva `sequence` al guardar de verdad; atómico e idempotente (reintentos no avanzan de más). */
+export async function claimQuoteSequence(sequence: number): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    "UPDATE settings SET next_quote_number = MAX(next_quote_number, $1) WHERE id = $2",
+    [sequence + 1, SETTINGS_ROW_ID],
+  );
+}
+
 export function getEffectiveExchangeRate(settings: AppSettings): ExchangeRateSnapshot {
   if (settings.exchangeRateMode === "automatic") {
     const snapshot = automaticRateSnapshot(settings.exchangeRateCache, settings.exchangeRateSide);
@@ -176,6 +200,5 @@ export function settingsToFreelancerProfile(
     email: settings.freelancerEmail,
     phone: settings.freelancerPhone,
     portfolio: settings.freelancerPortfolio,
-    handle: settings.freelancerHandle,
   };
 }

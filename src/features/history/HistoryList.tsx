@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import { exists } from "@tauri-apps/plugin-fs";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { RevisionDetails } from "./RevisionDetails";
+import { ReceiptForm } from "./ReceiptForm";
+import { expiryBadge } from "./expiry";
+import { buildShareMessage } from "./shareMessage";
+import { getSettings } from "../settings/db";
 import { FormField, inputClassName } from "../../components/FormField";
 import { formatCurrency, type Currency } from "../../lib/currency";
 import type { QuoteFormValues } from "../quote/schema";
@@ -13,6 +17,7 @@ import {
   type QuoteHistoryRecord,
   type QuoteStatus,
 } from "./db";
+import { deletePayment, listPaymentsByQuote, paidCents, toCents, type PaymentRecord } from "./payments";
 
 type LoadState =
   | { kind: "loading" }
@@ -31,25 +36,41 @@ function searchText(value: string) {
     .toLocaleLowerCase("es-DO");
 }
 
-const actionClassName =
-  "rounded-md border border-border px-3 py-2 text-sm font-medium text-text hover:bg-surface-raised disabled:opacity-60";
+const actionClassName = "secondary-action";
 
 /** Listado del historial de cotizaciones: estado editable y duplicar como plantilla. */
 export function HistoryList({ onCreateDraft }: HistoryListProps) {
+  const [actionsId, setActionsId] = useState<string | null>(null);
+  const [revisionId, setRevisionId] = useState<string | null>(null);
   const [records, setRecords] = useState<QuoteHistoryRecord[]>([]);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [pendingStatuses, setPendingStatuses] = useState<Record<string, boolean>>({});
   const [opening, setOpening] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [receiptFor, setReceiptFor] = useState<string | null>(null);
+  const [payments, setPayments] = useState<Record<string, PaymentRecord[]>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  function refreshPayments() {
+    listPaymentsByQuote().then(setPayments).catch((error: unknown) => console.error("Error cargando pagos:", error));
+  }
 
   const recordsById = new Map(records.map((record) => [record.id, record]));
   const query = searchText(search.trim());
+  const fromTime = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : -Infinity;
+  // "hasta" es inclusivo: tope = inicio del día siguiente.
+  const toTime = dateTo ? new Date(`${dateTo}T00:00:00`).getTime() + 86_400_000 : Infinity;
   const filteredRecords = records.filter(
     (record) =>
       (!statusFilter || record.status === statusFilter) &&
+      new Date(record.createdAt).getTime() >= fromTime &&
+      new Date(record.createdAt).getTime() < toTime &&
       searchText(`${record.projectName} ${record.clientName} ${record.id}`).includes(query),
   );
 
@@ -74,6 +95,34 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
       cancelled = true;
     };
   }, [loadAttempt]);
+
+  useEffect(refreshPayments, [loadAttempt]);
+
+  async function handleDeletePayment(record: QuoteHistoryRecord, payment: PaymentRecord) {
+    setConfirmDeleteId(null);
+    setErrors((current) => ({ ...current, [record.id]: "" }));
+    try {
+      await deletePayment(payment.id);
+      refreshPayments();
+    } catch (error) {
+      console.error("Error eliminando el pago:", error);
+      setErrors((current) => ({ ...current, [record.id]: "No se pudo eliminar el pago." }));
+    }
+  }
+
+  async function handleOpenReceipt(record: QuoteHistoryRecord, path: string) {
+    setErrors((current) => ({ ...current, [record.id]: "" }));
+    try {
+      if (!path || !(await exists(path))) {
+        setErrors((current) => ({ ...current, [record.id]: "No se encontró el recibo. Si lo moviste, devuélvelo a Documentos/Cotizaciones." }));
+        return;
+      }
+      await openPath(path);
+    } catch (error) {
+      console.error("Error abriendo el recibo:", error);
+      setErrors((current) => ({ ...current, [record.id]: "No se pudo abrir el recibo." }));
+    }
+  }
 
   async function handleStatusChange(id: string, status: QuoteStatus) {
     setPendingStatuses((current) => ({ ...current, [id]: true }));
@@ -118,13 +167,42 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
     }
   }
 
+  async function handleCopyMessage(record: QuoteHistoryRecord) {
+    const { id } = record;
+    setErrors((current) => ({ ...current, [id]: "" }));
+    try {
+      // Sin firma si la configuración no carga.
+      const freelancerName = await getSettings().then((s) => s.freelancerName, () => undefined);
+      await navigator.clipboard.writeText(
+        buildShareMessage({
+          clientName: record.clientName,
+          quoteNumber: record.id,
+          projectName: record.projectName,
+          total: record.total,
+          currency: record.currency as Currency,
+          createdAt: record.createdAt,
+          freelancerName,
+          language: record.language,
+        }),
+      );
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 2000);
+    } catch (error) {
+      console.error("Error copiando el mensaje:", error);
+      setErrors((current) => ({
+        ...current,
+        [id]: "No se pudo copiar al portapapeles.",
+      }));
+    }
+  }
+
   if (state.kind === "loading") {
     return <p role="status" className="text-sm text-text-soft">Cargando historial…</p>;
   }
 
   if (state.kind === "error") {
     return (
-      <div className="space-y-3 rounded-lg border border-border p-4">
+      <div className="settings-card">
         <p role="alert" className="text-sm text-danger">{state.message}</p>
         <button type="button" className={actionClassName} onClick={() => setLoadAttempt((value) => value + 1)}>
           Reintentar
@@ -135,7 +213,7 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
 
   if (records.length === 0) {
     return (
-      <div className="rounded-lg border border-border p-5">
+      <div className="settings-card">
         <h2 className="font-semibold">Aún no hay cotizaciones</h2>
         <p className="mt-1 text-sm text-text-soft">
           Genera un PDF desde Nueva cotización para guardarlo en el historial.
@@ -144,9 +222,25 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
     );
   }
 
+  const revision = revisionId ? recordsById.get(revisionId) : undefined;
+  if (revision) {
+    return (
+      <RevisionDetails
+        record={revision}
+        source={revision.revisionOf ? recordsById.get(revision.revisionOf) : undefined}
+        showSource={() => {
+          setSearch(revision.revisionOf ?? "");
+          setStatusFilter("");
+          setRevisionId(null);
+        }}
+        onBack={() => setRevisionId(null)}
+      />
+    );
+  }
+
   return (
     <section className="space-y-4" aria-label="Cotizaciones guardadas">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
+      <div className="settings-card sm:grid-cols-[minmax(0,1fr)_11rem_11rem_11rem]">
         <FormField label="Buscar por cliente, proyecto o número" htmlFor="quote-history-search">
           <input
             id="quote-history-search"
@@ -167,27 +261,41 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
             {QUOTE_STATUSES.map((status) => <option key={status}>{status}</option>)}
           </select>
         </FormField>
+        <FormField label="Desde" htmlFor="quote-history-from">
+          <input id="quote-history-from" type="date" className={inputClassName} value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} />
+        </FormField>
+        <FormField label="Hasta" htmlFor="quote-history-to">
+          <input id="quote-history-to" type="date" className={inputClassName} value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} />
+        </FormField>
       </div>
       <p role="status" className="text-sm text-text-soft">
         {filteredRecords.length === 1 ? "1 cotización" : `${filteredRecords.length} cotizaciones`}
       </p>
       {filteredRecords.length === 0 ? (
-        <div className="rounded-lg border border-border p-4">
+        <div className="settings-card">
           <p className="text-sm text-text-soft">Ninguna cotización coincide con los filtros.</p>
           <button
             type="button"
-            className="mt-2 text-sm font-medium text-accent underline"
+            className="secondary-action justify-self-start"
             onClick={() => {
               setSearch("");
               setStatusFilter("");
+              setDateFrom("");
+              setDateTo("");
             }}
           >
             Limpiar filtros
           </button>
         </div>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border">
-          {filteredRecords.map((record) => (
+        <ul className="surface-list">
+          {filteredRecords.map((record) => {
+            const badge = expiryBadge(record.status, record.createdAt);
+            const recordPayments = payments[record.id] ?? [];
+            const paid = paidCents(recordPayments);
+            const balance = toCents(record.total) - paid;
+            const money = (cents: number) => formatCurrency(cents / 100, record.currency as Currency);
+            return (
             <li key={record.id} className="px-4 py-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-6">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0 flex-[1_1_12rem]">
@@ -199,30 +307,26 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                     </time>
                   </p>
                   <p className="mt-1 wrap-anywhere text-xs text-text-faint">{record.id}</p>
+                  {record.status === "Aceptada" && (
+                    <p className="mt-1 text-xs text-text-soft">
+                      Pagado {money(paid)} de {money(toCents(record.total))} · Saldo {money(Math.max(balance, 0))}
+                      {balance <= 0 && recordPayments.length > 0 && (
+                        <span className="history-status ml-2">Pagada</span>
+                      )}
+                    </p>
+                  )}
+                  {badge && (
+                    <span className={`history-status mt-1 inline-block ${badge.expired ? "!bg-transparent border border-danger !text-danger" : "!bg-warm !text-warn"}`}>
+                      {badge.label}
+                    </span>
+                  )}
                 </div>
-                <p className="max-w-full break-words text-right text-sm font-semibold tabular-nums">
+                <p className="max-w-full break-words text-right text-sm amount">
                   {formatCurrency(record.total, record.currency as Currency)}
                 </p>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 lg:mt-0">
-                <select
-                  aria-label={`Estado de ${record.projectName}`}
-                  value={record.status}
-                  disabled={pendingStatuses[record.id] || opening[record.id]}
-                  onChange={(event) =>
-                    handleStatusChange(
-                      record.id,
-                      event.target.value as QuoteStatus,
-                    )
-                  }
-                  className="mr-auto rounded-md border border-border bg-well px-3 py-2 text-sm disabled:opacity-60"
-                >
-                  {QUOTE_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
+                <span className="history-status">{record.status}</span>
                 <button
                   type="button"
                   aria-label={`Abrir PDF de ${record.projectName}`}
@@ -234,30 +338,107 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                 </button>
                 <button
                   type="button"
-                  aria-label={`Crear revisión de ${record.projectName}`}
-                  onClick={() => onCreateDraft({ ...historyRecordToFormValues(record), revisionOf: record.id })}
+                  aria-label={`Copiar mensaje de ${record.projectName}`}
+                  onClick={() => handleCopyMessage(record)}
                   className={actionClassName}
                 >
-                  Crear revisión
+                  {copiedId === record.id ? "Copiado" : "Copiar mensaje"}
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Duplicar cotización de ${record.projectName}`}
-                  onClick={() => onCreateDraft(historyRecordToFormValues(record))}
-                  className={actionClassName}
-                >
-                  Duplicar
+                <button type="button" className="secondary-action"
+                  aria-label={`Acciones para ${record.projectName}`}
+                  aria-expanded={actionsId === record.id}
+                  onClick={() => setActionsId(actionsId === record.id ? null : record.id)}>
+                  Acciones
                 </button>
+                {record.status === "Aceptada" && balance > 0 && (
+                  <button
+                    type="button"
+                    aria-label={`Generar recibo de ${record.projectName}`}
+                    onClick={() => setReceiptFor((current) => (current === record.id ? null : record.id))}
+                    className={actionClassName}
+                  >
+                    Generar recibo
+                  </button>
+                )}
               </div>
-              {record.revisionOf && (
-                <RevisionDetails
-                  record={record}
-                  source={recordsById.get(record.revisionOf)}
-                  showSource={() => {
-                    setSearch(record.revisionOf ?? "");
-                    setStatusFilter("");
-                  }}
-                />
+              {receiptFor === record.id && record.status === "Aceptada" && (
+                <ReceiptForm record={record} paidCents={paid} onClose={() => setReceiptFor(null)} onSaved={refreshPayments} />
+              )}
+              {recordPayments.length > 0 && (
+                <details className="history-actions text-sm lg:col-span-2">
+                  <summary className="cursor-pointer font-bold text-text-soft">Pagos ({recordPayments.length})</summary>
+                  <ul className="mt-2 space-y-1">
+                    {recordPayments.map((payment) => (
+                      <li key={payment.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                        <span className="amount">{payment.paidAt}</span>
+                        <span className="amount font-bold">{money(toCents(payment.amount))}</span>
+                        <span className="text-text-soft">{payment.method}</span>
+                        {payment.receiptPath && (
+                          <button type="button" className="secondary-action row-remove" onClick={() => handleOpenReceipt(record, payment.receiptPath)}>
+                            Abrir recibo
+                          </button>
+                        )}
+                        {confirmDeleteId === payment.id ? (
+                          <>
+                            <span className="text-danger">¿Eliminar este pago? El recibo PDF no se borra.</span>
+                            <button type="button" className="secondary-action row-remove text-danger" onClick={() => handleDeletePayment(record, payment)}>Sí, eliminar</button>
+                            <button type="button" className="secondary-action row-remove" onClick={() => setConfirmDeleteId(null)}>Cancelar</button>
+                          </>
+                        ) : (
+                          <button type="button" className="secondary-action row-remove text-danger" onClick={() => setConfirmDeleteId(payment.id)}>Eliminar</button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {actionsId === record.id && (
+                <div className="history-actions lg:col-span-2">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <button
+                      type="button"
+                      aria-label={`Crear revisión de ${record.projectName}`}
+                      onClick={() => onCreateDraft({ ...historyRecordToFormValues(record), revisionOf: record.id })}
+                      className={actionClassName}
+                    >
+                      Crear revisión
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Duplicar cotización de ${record.projectName}`}
+                      onClick={() => onCreateDraft(historyRecordToFormValues(record))}
+                      className={actionClassName}
+                    >
+                      Duplicar
+                    </button>
+                    {record.revisionOf && (
+                      <button type="button" className="secondary-action" onClick={() => setRevisionId(record.id)}>
+                        Ver cambios de la revisión
+                      </button>
+                    )}
+                    <label className="grid gap-1 font-bold text-sm">
+                      Cambiar estado
+                      <select
+                        aria-label={`Estado de ${record.projectName}`}
+                        value={record.status}
+                        disabled={pendingStatuses[record.id] || opening[record.id]}
+                        onChange={(event) =>
+                          handleStatusChange(
+                            record.id,
+                            event.target.value as QuoteStatus,
+                          )
+                        }
+                        className={inputClassName}
+                      >
+                        {QUOTE_STATUSES.map((status) => (
+                          <option key={status} value={status}>
+                            {status}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
               )}
               {errors[record.id] && (
                 <p role="alert" className="mt-2 text-sm text-danger lg:col-span-2">
@@ -265,7 +446,8 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                 </p>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>

@@ -11,12 +11,14 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
-const TABLES: [&str; 5] = [
+// payments al final: referencia quotes (restore ya difiere las FK).
+const TABLES: [&str; 6] = [
     "settings",
     "clients",
     "quotes",
     "quote_drafts",
     "quote_templates",
+    "payments",
 ];
 const LIMIT: usize = 64 * 1024 * 1024;
 
@@ -202,8 +204,10 @@ async fn validate(
     if content.len() > LIMIT {
         return Err("El respaldo excede el límite de 64 MB.".into());
     }
-    let backup: Backup = serde_json::from_str(content)
+    let mut backup: Backup = serde_json::from_str(content)
         .map_err(|_| "El archivo no es un respaldo de Cotizo.".to_string())?;
+    // Respaldos anteriores a la tabla payments no la traen: se restaura vacía.
+    backup.tables.entry("payments".into()).or_default();
     if backup.format != "calculadora-tarifas"
         || backup.version != 1
         || backup.tables.len() != TABLES.len()
@@ -212,11 +216,19 @@ async fn validate(
         return Err("El formato o la versión del respaldo no es compatible.".into());
     }
     for table in TABLES {
+        let fields = columns(conn, table).await?;
         let rows = backup
             .tables
-            .get(table)
+            .get_mut(table)
             .ok_or("Faltan datos en el respaldo.")?;
-        let fields = columns(conn, table).await?;
+        // Respaldos anteriores a quotes.language: se restauran en español.
+        if table == "quotes" && fields.iter().any(|(name, _, _)| name == "language") {
+            for row in rows.iter_mut() {
+                if let Some(object) = row.as_object_mut() {
+                    object.entry("language").or_insert_with(|| "es".into());
+                }
+            }
+        }
         for row in rows {
             let object = row
                 .as_object()
@@ -401,7 +413,8 @@ mod tests {
              CREATE TABLE quotes (id TEXT PRIMARY KEY, pdf_path TEXT NOT NULL, revision_of TEXT REFERENCES quotes(id));
              CREATE TABLE clients (id TEXT PRIMARY KEY);
              CREATE TABLE quote_drafts (id TEXT PRIMARY KEY);
-             CREATE TABLE quote_templates (id TEXT PRIMARY KEY);"
+             CREATE TABLE quote_templates (id TEXT PRIMARY KEY);
+             CREATE TABLE payments (id TEXT PRIMARY KEY, quote_id TEXT NOT NULL REFERENCES quotes(id), amount REAL NOT NULL);"
         ).execute(&mut db).await.unwrap();
         db
     }
@@ -479,6 +492,50 @@ mod tests {
             fs::remove_dir(dest_dir).unwrap();
             fs::remove_dir(source_dir).unwrap();
             fs::remove_dir(root).unwrap();
+        });
+    }
+
+    #[test]
+    fn legacy_backup_without_payments_or_language_restores() {
+        tauri::async_runtime::block_on(async {
+            let mut db = SqliteConnection::connect(":memory:").await.unwrap();
+            sqlx::raw_sql(
+                "CREATE TABLE settings (id TEXT PRIMARY KEY, theme_note TEXT NOT NULL);
+                 CREATE TABLE quotes (id TEXT PRIMARY KEY, pdf_path TEXT NOT NULL, revision_of TEXT REFERENCES quotes(id), language TEXT NOT NULL DEFAULT 'es');
+                 CREATE TABLE clients (id TEXT PRIMARY KEY);
+                 CREATE TABLE quote_drafts (id TEXT PRIMARY KEY);
+                 CREATE TABLE quote_templates (id TEXT PRIMARY KEY);
+                 CREATE TABLE payments (id TEXT PRIMARY KEY, quote_id TEXT NOT NULL REFERENCES quotes(id), amount REAL NOT NULL);
+                 INSERT INTO quotes VALUES ('q0', '', NULL, 'en');
+                 INSERT INTO payments VALUES ('p0', 'q0', 10.0);",
+            )
+            .execute(&mut db)
+            .await
+            .unwrap();
+            // Respaldo anterior a payments y a quotes.language.
+            let legacy = serde_json::json!({
+                "format": "calculadora-tarifas", "version": 1, "theme": "light", "pdfs": {},
+                "tables": {
+                    "settings": [{"id": "default", "theme_note": "x"}],
+                    "quotes": [{"id": "q1", "pdf_path": "", "revision_of": null}],
+                    "clients": [], "quote_drafts": [], "quote_templates": []
+                }
+            })
+            .to_string();
+            let (mut backup, summary) = validate(&mut db, &legacy).await.unwrap();
+            assert_eq!(summary.quotes, 1);
+            let dir = std::env::temp_dir();
+            restore_data(&mut db, &mut backup, &dir).await.unwrap();
+            let language: String = sqlx::query_scalar("SELECT language FROM quotes WHERE id = 'q1'")
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+            assert_eq!(language, "es");
+            let payments: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM payments")
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+            assert_eq!(payments, 0);
         });
     }
 }

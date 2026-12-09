@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
-import { FormProvider, useFieldArray, useForm } from "react-hook-form";
+import { FormProvider, get, useFieldArray, useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   PROJECT_TYPES,
@@ -9,22 +9,31 @@ import {
   type QuoteFormValues,
 } from "./schema";
 import { COMPLEXITY_MULTIPLIERS } from "./complexityMultipliers";
-import { PROJECT_ARCHETYPES } from "./archetypes";
+import { PROJECT_ARCHETYPES, archetypeItemsFor, translateArchetypeItemName } from "./archetypes";
+import {
+  DEFAULT_ESTIMATED_DELIVERY,
+  DEFAULT_ESTIMATED_DELIVERY_EN,
+  DEFAULT_PAYMENT_TERMS,
+  DEFAULT_PAYMENT_TERMS_EN,
+} from "../pdf/quoteConditions";
 import {
   FormField,
   SectionHeading,
   inputClassName,
 } from "../../components/FormField";
 import { CURRENCIES, type Currency } from "../../lib/currency";
+import { LANGUAGES, LANGUAGE_LABELS } from "../pdf/i18n";
 import { QuoteItemsField } from "../../components/QuoteItemsField";
 import { QuoteTemplates } from "../templates/QuoteTemplates";
 import type { QuoteTemplate } from "../templates/db";
 import { AdditionalChargesField } from "../../components/AdditionalChargesField";
-import { QuotePreview } from "../../components/QuotePreview";
+import { QuotePaymentSchedule, QuotePreview, QuoteScopeReference } from "../../components/QuotePreview";
 import type { PreparedQuotePdf } from "../pdf/generateQuotePdf";
 import { QuotePdfDialog } from "./QuotePdfDialog";
 import type { Client } from "../clients/db";
 import { exchangeRateFormat, type ExchangeRateSnapshot } from "../../lib/exchangeRate";
+
+const quoteStages = ["Proyecto", "Alcance", "Precio", "Condiciones"] as const;
 
 const rateRefreshIntervalMs = 15 * 60 * 1000;
 let lastAutomaticRefresh = 0;
@@ -50,6 +59,10 @@ interface QuoteFormProps {
  */
 export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormProps) {
   const id = useId();
+  const [stage, setStage] = useState(0);
+  const editor = useRef<HTMLDivElement>(null);
+  const stageFocus = useRef<FieldErrors<QuoteFormInput> | "panel" | null>(null);
+  const [invalidAttempt, setInvalidAttempt] = useState(0);
   const defaultsLoaded = useRef(Boolean(initialValues));
   // Último texto puesto automáticamente desde Configuración en cada campo, para distinguirlo de una edición manual.
   const autoFilled = useRef({ paymentMethods: "", transferDetails: "" });
@@ -63,6 +76,7 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     resolver: zodResolver(quoteFormSchema),
     defaultValues: initialValues ?? defaultQuoteFormValues,
     mode: "onBlur",
+    shouldFocusError: false,
   });
 
   const {
@@ -101,7 +115,7 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
 
   const [pdfStatus, setPdfStatus] = useState<PdfStatus>({ kind: "idle" });
   const previewBusy = useRef(false);
-  const [preview, setPreview] = useState<{ document: PreparedQuotePdf; values: QuoteFormValues; url: string } | null>(null);
+  const [preview, setPreview] = useState<{ document: PreparedQuotePdf; values: QuoteFormValues; url: string; fileSaved?: boolean } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string>();
   const [clients, setClients] = useState<Client[]>([]);
@@ -144,10 +158,11 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     };
   }, [getValues, subscribe]);
 
+  const previewUrl = preview?.url;
   useEffect(() => {
-    if (!preview) return;
-    return () => URL.revokeObjectURL(preview.url);
-  }, [preview]);
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   // Clientes guardados, para el selector "Cliente guardado" de abajo.
   useEffect(() => {
@@ -171,6 +186,14 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     if (client) {
       setValue("clientName", client.name, { shouldDirty: true });
       setValue("clientContact", client.contact, { shouldDirty: true });
+      if (client.hourlyRate !== null && client.hourlyRateCurrency) {
+        // Tarifa propia en su moneda tal cual: sin conversión, y se descarta la base de conversión previa.
+        conversionBase.current = null;
+        setValue("hourlyRate", client.hourlyRate, { shouldDirty: true, shouldValidate: true });
+        setValue("currency", client.hourlyRateCurrency, { shouldDirty: true });
+        // setValue no dispara onChange del select: aplica aparte el cambio de cuenta de transferencia.
+        switchTransferAccount(client.hourlyRateCurrency);
+      }
     }
   }
 
@@ -243,15 +266,19 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     }
   }
 
-  function handleCurrencyChange(event: ChangeEvent<HTMLSelectElement>) {
-    const currency = event.target.value as Currency;
-    // Cambia a la cuenta de la nueva moneda si el texto está vacío, es el autorrelleno o es la cuenta
-    // guardada de la otra moneda; si el usuario lo editó a mano, se respeta.
+  // Cambia a la cuenta de la nueva moneda si el texto está vacío, es el autorrelleno o es la cuenta
+  // guardada de la otra moneda; si el usuario lo editó a mano, se respeta.
+  function switchTransferAccount(currency: Currency) {
     const other = currency === "USD" ? "DOP" : "USD";
     if ((getValues("transferDetails") ?? "") === savedAccounts.current[other]) {
       autoFilled.current.transferDetails = savedAccounts.current[other];
     }
     fillFromSettings("transferDetails", savedAccounts.current[currency]);
+  }
+
+  function handleCurrencyChange(event: ChangeEvent<HTMLSelectElement>) {
+    const currency = event.target.value as Currency;
+    switchTransferAccount(currency);
     if (!exchangeRate) return;
     const amount = Number(getValues("hourlyRate"));
     if (!Number.isFinite(amount)) return;
@@ -278,9 +305,27 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     if (hasExistingScope) {
       setPendingTemplate(archetype);
     } else {
-      replaceItems(archetype.items);
+      replaceItems(archetypeItemsFor(archetype, getValues("language") ?? "es"));
       setPendingTemplate(null);
     }
+  }
+
+  // Solo reacciona al cambio manual del select: traduce los textos prellenados (defaults y nombres de
+  // arquetipo) que siguen idénticos al original; lo que el usuario editó no se toca.
+  function handleLanguageChange(event: ChangeEvent<HTMLSelectElement>) {
+    const to = event.target.value === "en" ? "en" : "es";
+    const defaults = {
+      es: { paymentTerms: DEFAULT_PAYMENT_TERMS, estimatedDelivery: DEFAULT_ESTIMATED_DELIVERY },
+      en: { paymentTerms: DEFAULT_PAYMENT_TERMS_EN, estimatedDelivery: DEFAULT_ESTIMATED_DELIVERY_EN },
+    };
+    const from = to === "en" ? "es" : "en";
+    for (const field of ["paymentTerms", "estimatedDelivery"] as const) {
+      if (getValues(field) === defaults[from][field]) setValue(field, defaults[to][field], { shouldDirty: true });
+    }
+    getValues("items").forEach((item, index) => {
+      const name = translateArchetypeItemName(item.name, to);
+      if (name !== item.name) setValue(`items.${index}.name`, name, { shouldDirty: true });
+    });
   }
 
   const newRate = rateOffer && (
@@ -319,7 +364,9 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
         import("../pdf/generateQuotePdf"),
         import("../history/db"),
       ]);
-      const { path, quoteNumber, total } = await generateAndSaveQuotePdf(preview.values, preview.document);
+      const { path, quoteNumber, total } = preview.fileSaved
+        ? preview.document
+        : await generateAndSaveQuotePdf(preview.values, preview.document);
       try {
         await saveQuoteToHistory({
           id: quoteNumber,
@@ -330,6 +377,7 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
         });
       } catch (error) {
         console.error("Error guardando la cotización en el historial:", error);
+        setPreview({ ...preview, fileSaved: true });
         setExportError("El PDF se guardó en Documentos/Cotizaciones. Vuelve a intentar para registrarlo en el historial.");
         return;
       }
@@ -351,18 +399,56 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     }
   }
 
+  useEffect(() => {
+    if (!stageFocus.current) return;
+    const focus = stageFocus.current;
+    stageFocus.current = null;
+    const panel = editor.current?.querySelector<HTMLElement>(`[data-stage="${stage}"]`);
+    const fields = panel?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      "input[name], select[name], textarea[name]",
+    );
+    const invalidField = focus !== "panel" && fields
+      ? Array.from(fields).find((field) => get(focus, field.name))
+      : undefined;
+    const target = invalidField ?? panel;
+    target?.focus();
+  }, [stage, invalidAttempt]);
+
+  function moveStage(nextStage: number) {
+    stageFocus.current = "panel";
+    setStage(nextStage);
+  }
+
   return (
     <FormProvider {...form}>
       <form
         noValidate
-        onSubmit={handleSubmit(preparePreview, () => setPdfStatus({
-          kind: "error",
-          message: "Revisa los campos marcados para preparar el PDF.",
-        }))}
+        onSubmit={handleSubmit(preparePreview, (invalid) => {
+          const invalidStage = [
+            invalid.clientName || invalid.clientContact || invalid.projectName || invalid.projectType || invalid.description,
+            invalid.items,
+            invalid.hourlyRate || invalid.currency || invalid.discountPercent || invalid.additionalCharges || invalid.complexityMultiplierIds,
+            invalid.paymentTerms || invalid.paymentMethods || invalid.transferDetails || invalid.estimatedDelivery ||
+              invalid.downPaymentPercent || invalid.installments,
+          ].findIndex(Boolean);
+          stageFocus.current = invalid;
+          setStage(Math.max(0, invalidStage));
+          setInvalidAttempt((attempt) => attempt + 1);
+          setPdfStatus({ kind: "error", message: "Revisa los campos marcados para preparar el PDF." });
+        })}
         className="quote-layout"
       >
-        <div className="quote-editor">
-          <section className="quote-group">
+        <nav className="quote-stages" aria-label="Etapas de la cotización">
+          {quoteStages.map((label, index) => (
+            <button key={label} type="button" aria-current={stage === index ? "step" : undefined}
+              aria-controls={id + "-stage-" + index} onClick={() => setStage(index)}>
+              <span className="amount" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="quote-editor" ref={editor}>
+          <section className="quote-group" id={id + "-stage-0"} data-stage={0} hidden={stage !== 0} tabIndex={-1}>
             <SectionHeading>Cliente y proyecto</SectionHeading>
             {initialValues?.revisionOf && (
               <p className="text-sm text-text-soft wrap-anywhere">Revisión de {initialValues.revisionOf}</p>
@@ -448,11 +534,11 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
                 </select>
               </FormField>
               {pendingTemplate && (
-                <div className="rounded-md bg-surface-raised p-3 sm:col-span-2">
+                <div className="rounded-lg bg-warm p-3 text-warn sm:col-span-2">
                   <p className="mb-2">La plantilla de {pendingTemplate.projectType} reemplazará las funcionalidades actuales.</p>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="secondary-action" onClick={() => {
-                      replaceItems(pendingTemplate.items);
+                      replaceItems(archetypeItemsFor(pendingTemplate, getValues("language") ?? "es"));
                       setPendingTemplate(null);
                     }}>Aplicar plantilla</button>
                     <button type="button" className="secondary-action" onClick={() => setPendingTemplate(null)}>
@@ -478,12 +564,13 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
             </div>
           </section>
 
-          <div className="quote-group">
+          <div className="quote-group" id={id + "-stage-1"} data-stage={1} hidden={stage !== 1} tabIndex={-1}>
             {active && <QuoteTemplates readQuote={getValues} applyTemplate={applySavedTemplate} />}
             <QuoteItemsField fields={itemFields} append={appendItem} remove={removeItem} />
+            {stage === 1 && <QuoteScopeReference />}
           </div>
 
-          <section className="quote-group">
+          <section className="quote-group" id={id + "-stage-2"} data-stage={2} hidden={stage !== 2} tabIndex={-1}>
             <SectionHeading>Precio y ajustes</SectionHeading>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <FormField
@@ -516,6 +603,16 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
                 </select>
               </FormField>
 
+              <FormField label="Idioma del PDF" htmlFor={`${id}-language`}>
+                <select id={`${id}-language`} className={inputClassName} {...register("language", { onChange: handleLanguageChange })}>
+                  {LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {LANGUAGE_LABELS[lang]}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
               <FormField
                 label="Descuento (%)"
                 htmlFor={`${id}-discountPercent`}
@@ -532,7 +629,7 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
                 />
               </FormField>
             </div>
-            <div id={`${id}-rate`} className="rounded-md bg-well p-3 text-sm text-text-soft">
+            <div id={`${id}-rate`} className={`rounded-lg p-3 text-sm ${rateNotice ? "bg-warm text-warn" : "bg-well text-text-soft"}`}>
               {exchangeRate && (
                 <p className="amount">
                   <strong className="font-medium text-text">1 USD = {exchangeRateFormat.format(exchangeRate.rate)} DOP</strong>
@@ -578,7 +675,7 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
             <AdditionalChargesField fields={charges.fields} append={charges.append} remove={charges.remove} />
           </section>
 
-          <section className="quote-group">
+          <section className="quote-group" id={id + "-stage-3"} data-stage={3} hidden={stage !== 3} tabIndex={-1}>
             <SectionHeading>Condiciones</SectionHeading>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField label="Forma de pago" htmlFor={`${id}-paymentTerms`}>
@@ -651,10 +748,22 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
                 />
               </FormField>
             </div>
+            {stage === 3 && <QuotePaymentSchedule />}
           </section>
 
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {stage > 0 && <button type="button" className="secondary-action" onClick={() => moveStage(stage - 1)}>Anterior</button>}
+            {stage < quoteStages.length - 1 && (
+              <button type="button" className="primary-action ml-auto" onClick={() => moveStage(stage + 1)}>Continuar</button>
+            )}
+            <a className="summary-link text-sm font-bold text-accent underline" href={"#" + id + "-summary"} onClick={(event) => {
+              event.preventDefault();
+              document.getElementById(id + "-summary")?.focus();
+            }}>Ir al resumen</a>
+          </div>
         </div>
         <QuotePreview
+          id={id + "-summary"}
           preparing={pdfStatus.kind === "preparing"}
           message={pdfStatus.kind === "error"
             ? { text: pdfStatus.message, error: true }
@@ -666,6 +775,8 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
       {active && preview && (
         <QuotePdfDialog
           url={preview.url}
+          path={preview.document.path}
+          fileSaved={preview.fileSaved}
           exporting={exporting}
           error={exportError}
           onClose={() => setPreview(null)}

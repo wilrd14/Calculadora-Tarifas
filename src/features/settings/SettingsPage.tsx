@@ -48,7 +48,7 @@ const variationFormat = new Intl.NumberFormat("es-DO", {
  * Configuración (Fase 4): tarifa por hora y moneda por defecto para
  * cotizaciones nuevas, y los datos del freelancer que aparecen en el PDF.
  */
-export function SettingsPage() {
+export function SettingsPage({ section, onInvalid }: { section: number; onInvalid: () => void }) {
   const form = useForm<SettingsFormInput, unknown, SettingsFormValues>({
     resolver: zodResolver(settingsFormSchema),
   });
@@ -141,15 +141,15 @@ export function SettingsPage() {
           setSaveStatus({ kind: "idle" });
         }
       }}
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={handleSubmit(onSubmit, onInvalid)}
       className="max-w-5xl space-y-7"
     >
-      <section className="grid items-start gap-3 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] lg:gap-6">
+      <section className="settings-card" hidden={section !== 0}>
         <div className="space-y-1">
-          <SectionHeading>Tarifa y moneda</SectionHeading>
+          <SectionHeading>Valores por defecto</SectionHeading>
           <p className="text-sm text-text-soft">Valores predeterminados para nuevas cotizaciones.</p>
         </div>
-        <div className="grid gap-4 rounded-lg border border-border bg-well p-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             label="Tarifa por hora por defecto"
             htmlFor="hourlyRate"
@@ -178,7 +178,12 @@ export function SettingsPage() {
               ))}
             </select>
           </FormField>
+        </div>
+      </section>
 
+      <section className="settings-card" hidden={section !== 0}>
+        <SectionHeading>Conversión de moneda</SectionHeading>
+        <div className="grid gap-4 sm:grid-cols-2">
           <FormField label="Modo de tasa de cambio" htmlFor="exchangeRateMode">
             <select id="exchangeRateMode" className={inputClassName} {...register("exchangeRateMode")}>
               <option value="manual">Manual</option>
@@ -215,7 +220,7 @@ export function SettingsPage() {
               <div className="space-y-2 border-t border-border pt-3 sm:col-span-2">
                 {automaticRate ? (
                   <div className="space-y-0.5">
-                    <p className="text-lg font-semibold text-text tabular-nums">
+                    <p className="text-lg text-text amount">
                       {exchangeRateFormat.format(automaticRate.rate)} DOP por USD
                     </p>
                     <p className="text-sm text-text-soft">
@@ -265,13 +270,13 @@ export function SettingsPage() {
         </div>
       </section>
 
-      <section className="grid items-start gap-3 border-t border-border pt-7 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] lg:gap-6">
+      <section className="settings-card" hidden={section !== 1}>
         <div className="space-y-1">
-          <SectionHeading>Datos del freelancer</SectionHeading>
+          <SectionHeading>Perfil para el PDF</SectionHeading>
           <p className="text-sm text-text-soft">Se muestran en el PDF de la cotización.</p>
         </div>
 
-        <div className="grid gap-4 rounded-lg border border-border bg-well p-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             label="Nombre completo"
             htmlFor="freelancerName"
@@ -325,22 +330,10 @@ export function SettingsPage() {
               {...register("freelancerPortfolio")}
             />
           </FormField>
-
-          <FormField
-            label="Usuario en el pie del PDF"
-            htmlFor="freelancerHandle"
-          >
-            <input
-              id="freelancerHandle"
-              className={inputClassName}
-              placeholder="Ej. tuusuario"
-              {...register("freelancerHandle")}
-            />
-          </FormField>
         </div>
       </section>
 
-      <section className="grid items-start gap-3 border-t border-border pt-7 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] lg:gap-6">
+      <section className="settings-card" hidden={section !== 2}>
         <div className="space-y-1">
           <SectionHeading>Métodos de pago</SectionHeading>
           <p className="text-sm text-text-soft">
@@ -348,7 +341,7 @@ export function SettingsPage() {
           </p>
         </div>
 
-        <div className="grid gap-4 rounded-lg border border-border bg-well p-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <FormField label="Métodos aceptados" htmlFor="paymentMethods" className="sm:col-span-2">
             <textarea
               id="paymentMethods"

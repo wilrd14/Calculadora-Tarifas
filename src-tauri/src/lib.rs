@@ -212,6 +212,45 @@ fn database_migrations() -> Vec<SqlxMigration> {
                 ALTER TABLE quotes ADD COLUMN transfer_details TEXT NOT NULL DEFAULT '';",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 13,
+            description: "add_next_quote_number",
+            // Contador del consecutivo COT-0001…; las cotizaciones viejas
+            // conservan su id con otro formato, así que se empieza en 1.
+            sql: "ALTER TABLE settings ADD COLUMN next_quote_number INTEGER NOT NULL DEFAULT 1;",
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 14,
+            description: "add_client_hourly_rate",
+            // NULL = usar la tarifa global de Configuración.
+            sql: "ALTER TABLE clients ADD COLUMN hourly_rate REAL;
+                ALTER TABLE clients ADD COLUMN hourly_rate_currency TEXT;",
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 15,
+            description: "create_payments",
+            // Pagos recibidos por cotización (cada recibo PDF registra uno).
+            sql: "CREATE TABLE payments (
+                    id TEXT PRIMARY KEY,
+                    quote_id TEXT NOT NULL REFERENCES quotes(id),
+                    amount REAL NOT NULL,
+                    paid_at TEXT NOT NULL,
+                    method TEXT,
+                    receipt_path TEXT,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX idx_payments_quote_id ON payments(quote_id);",
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 16,
+            description: "add_quote_language",
+            // Idioma del PDF por cotización ('es' | 'en').
+            sql: "ALTER TABLE quotes ADD COLUMN language TEXT NOT NULL DEFAULT 'es';",
+            kind: MigrationKind::Up,
+        },
     ]
     .into_iter()
     .map(|migration| {
@@ -271,6 +310,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_sql::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
             fetch_exchange_rates,

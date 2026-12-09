@@ -9,7 +9,10 @@
     "opener:default",
     {
       "identifier": "opener:allow-open-path",
-      "allow": [{ "path": "$DOCUMENT/Cotizaciones/*.pdf" }]
+      "allow": [
+        { "path": "$DOCUMENT/Cotizaciones/*.pdf" },
+        { "path": "$DOCUMENT/Cotizaciones/*/*.pdf" }
+      ]
     },
     "fs:default",
     "fs:allow-exists",
@@ -20,6 +23,8 @@
       "allow": ["$DOCUMENT/**"]
     },
     "sql:default",
-    "sql:allow-execute"
+    "sql:allow-execute",
+    "updater:allow-check",
+    "updater:allow-download-and-install"
   ]
 }

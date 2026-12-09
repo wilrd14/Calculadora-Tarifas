@@ -494,4 +494,48 @@ mod tests {
             fs::remove_dir(root).unwrap();
         });
     }
+
+    #[test]
+    fn legacy_backup_without_payments_or_language_restores() {
+        tauri::async_runtime::block_on(async {
+            let mut db = SqliteConnection::connect(":memory:").await.unwrap();
+            sqlx::raw_sql(
+                "CREATE TABLE settings (id TEXT PRIMARY KEY, theme_note TEXT NOT NULL);
+                 CREATE TABLE quotes (id TEXT PRIMARY KEY, pdf_path TEXT NOT NULL, revision_of TEXT REFERENCES quotes(id), language TEXT NOT NULL DEFAULT 'es');
+                 CREATE TABLE clients (id TEXT PRIMARY KEY);
+                 CREATE TABLE quote_drafts (id TEXT PRIMARY KEY);
+                 CREATE TABLE quote_templates (id TEXT PRIMARY KEY);
+                 CREATE TABLE payments (id TEXT PRIMARY KEY, quote_id TEXT NOT NULL REFERENCES quotes(id), amount REAL NOT NULL);
+                 INSERT INTO quotes VALUES ('q0', '', NULL, 'en');
+                 INSERT INTO payments VALUES ('p0', 'q0', 10.0);",
+            )
+            .execute(&mut db)
+            .await
+            .unwrap();
+            // Respaldo anterior a payments y a quotes.language.
+            let legacy = serde_json::json!({
+                "format": "calculadora-tarifas", "version": 1, "theme": "light", "pdfs": {},
+                "tables": {
+                    "settings": [{"id": "default", "theme_note": "x"}],
+                    "quotes": [{"id": "q1", "pdf_path": "", "revision_of": null}],
+                    "clients": [], "quote_drafts": [], "quote_templates": []
+                }
+            })
+            .to_string();
+            let (mut backup, summary) = validate(&mut db, &legacy).await.unwrap();
+            assert_eq!(summary.quotes, 1);
+            let dir = std::env::temp_dir();
+            restore_data(&mut db, &mut backup, &dir).await.unwrap();
+            let language: String = sqlx::query_scalar("SELECT language FROM quotes WHERE id = 'q1'")
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+            assert_eq!(language, "es");
+            let payments: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM payments")
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+            assert_eq!(payments, 0);
+        });
+    }
 }

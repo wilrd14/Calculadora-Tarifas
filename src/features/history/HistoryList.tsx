@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { exists } from "@tauri-apps/plugin-fs";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { RevisionDetails } from "./RevisionDetails";
+import { ReceiptForm } from "./ReceiptForm";
 import { expiryBadge } from "./expiry";
 import { buildShareMessage } from "./shareMessage";
 import { getSettings } from "../settings/db";
@@ -50,6 +51,7 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
   const [opening, setOpening] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [receiptFor, setReceiptFor] = useState<string | null>(null);
 
   const recordsById = new Map(records.map((record) => [record.id, record]));
   const query = searchText(search.trim());
@@ -310,7 +312,20 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                 >
                   Duplicar
                 </button>
+                {record.status === "Aceptada" && (
+                  <button
+                    type="button"
+                    aria-label={`Generar recibo de ${record.projectName}`}
+                    onClick={() => setReceiptFor((current) => (current === record.id ? null : record.id))}
+                    className={actionClassName}
+                  >
+                    Generar recibo
+                  </button>
+                )}
               </div>
+              {receiptFor === record.id && record.status === "Aceptada" && (
+                <ReceiptForm record={record} onClose={() => setReceiptFor(null)} />
+              )}
               {record.revisionOf && (
                 <RevisionDetails
                   record={record}

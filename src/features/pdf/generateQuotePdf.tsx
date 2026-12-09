@@ -10,7 +10,7 @@ import { QuoteDocument } from "./QuoteDocument";
 
 const QUOTES_SUBFOLDER = "Cotizaciones";
 
-function sanitizeFileNamePart(value: string): string {
+export function sanitizeFileNamePart(value: string): string {
   const cleaned = value.trim().replace(/[\\/:*?"<>|\x00-\x1f\x7f]+/g, "-");
   // Bound by UTF-16 length on Windows, keeping each Unicode character intact.
   const bounded = cleaned.match(/^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\uD800-\uDFFF]){0,72}/)?.[0] ?? "";

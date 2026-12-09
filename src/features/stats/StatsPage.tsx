@@ -10,8 +10,8 @@ const money = (amount: number, currency: string) =>
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-border bg-well p-4">
-      <h2 className="mb-3 text-base font-semibold">{title}</h2>
+    <section className="settings-card">
+      <h2 className="text-lg font-bold">{title}</h2>
       {children}
     </section>
   );
@@ -41,12 +41,12 @@ export function StatsPage() {
     <div className="grid max-w-5xl gap-4 md:grid-cols-2">
       <Panel title="Resumen">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-          <dt className="text-text-soft">Total</dt><dd className="text-right">{stats.total}</dd>
-          <dt className="text-text-soft">Enviadas</dt><dd className="text-right">{stats.counts.Enviada}</dd>
-          <dt className="text-text-soft">Aceptadas</dt><dd className="text-right">{stats.counts.Aceptada}</dd>
-          <dt className="text-text-soft">Rechazadas</dt><dd className="text-right">{stats.counts.Rechazada}</dd>
+          <dt className="text-text-soft">Total</dt><dd className="amount text-right">{stats.total}</dd>
+          <dt className="text-text-soft">Enviadas</dt><dd className="amount text-right">{stats.counts.Enviada}</dd>
+          <dt className="text-text-soft">Aceptadas</dt><dd className="amount text-right">{stats.counts.Aceptada}</dd>
+          <dt className="text-text-soft">Rechazadas</dt><dd className="amount text-right">{stats.counts.Rechazada}</dd>
           <dt className="text-text-soft">Tasa de cierre</dt>
-          <dd className="text-right text-accent">
+          <dd className="amount text-right font-bold text-accent">
             {stats.closeRate === null ? "—" : `${Math.round(stats.closeRate * 100)}%`}
           </dd>
         </dl>
@@ -64,7 +64,7 @@ export function StatsPage() {
               {stats.topClients[cur].map((c) => (
                 <li key={c.clientName} className="flex justify-between gap-3">
                   <span className="min-w-0 truncate">{c.clientName}</span>
-                  <span>{money(c.total, cur)}</span>
+                  <span className="amount">{money(c.total, cur)}</span>
                 </li>
               ))}
             </ol>
@@ -85,13 +85,13 @@ export function StatsPage() {
                     const value = m.byCurrency[cur] ?? 0;
                     return (
                       <div key={m.month} className="flex h-full min-w-0 flex-1 flex-col justify-end text-center">
-                        <span className="truncate text-[10px] text-text-soft">{value ? money(value, cur) : ""}</span>
+                        <span className="amount truncate text-[11px] text-text-soft">{value ? money(value, cur) : ""}</span>
                         <div
-                          className="w-full rounded-t-sm bg-accent"
+                          className="w-full rounded-t-md bg-accent"
                           style={{ height: `${(value / max) * 100}%`, minHeight: value ? 2 : 0 }}
                           title={`${m.month}: ${money(value, cur)}`}
                         />
-                        <span className="mt-1 text-[10px] text-text-faint">{m.month.slice(2)}</span>
+                        <span className="amount mt-1 text-[11px] text-text-soft">{m.month.slice(2)}</span>
                       </div>
                     );
                   })}

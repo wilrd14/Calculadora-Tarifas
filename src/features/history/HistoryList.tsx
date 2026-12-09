@@ -202,7 +202,7 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
 
   if (state.kind === "error") {
     return (
-      <div className="space-y-3 rounded-lg border border-border p-4">
+      <div className="settings-card">
         <p role="alert" className="text-sm text-danger">{state.message}</p>
         <button type="button" className={actionClassName} onClick={() => setLoadAttempt((value) => value + 1)}>
           Reintentar
@@ -213,7 +213,7 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
 
   if (records.length === 0) {
     return (
-      <div className="rounded-lg border border-border p-5">
+      <div className="settings-card">
         <h2 className="font-semibold">Aún no hay cotizaciones</h2>
         <p className="mt-1 text-sm text-text-soft">
           Genera un PDF desde Nueva cotización para guardarlo en el historial.
@@ -272,11 +272,11 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
         {filteredRecords.length === 1 ? "1 cotización" : `${filteredRecords.length} cotizaciones`}
       </p>
       {filteredRecords.length === 0 ? (
-        <div className="rounded-lg border border-border p-4">
+        <div className="settings-card">
           <p className="text-sm text-text-soft">Ninguna cotización coincide con los filtros.</p>
           <button
             type="button"
-            className="mt-2 text-sm font-medium text-accent underline"
+            className="secondary-action justify-self-start"
             onClick={() => {
               setSearch("");
               setStatusFilter("");
@@ -311,12 +311,12 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                     <p className="mt-1 text-xs text-text-soft">
                       Pagado {money(paid)} de {money(toCents(record.total))} · Saldo {money(Math.max(balance, 0))}
                       {balance <= 0 && recordPayments.length > 0 && (
-                        <span className="ml-2 inline-block rounded-md border border-success px-2 py-0.5 font-medium text-success">Pagada</span>
+                        <span className="history-status ml-2">Pagada</span>
                       )}
                     </p>
                   )}
                   {badge && (
-                    <span className={`mt-1 inline-block rounded-md border px-2 py-0.5 text-xs font-medium ${badge.expired ? "border-danger text-danger" : "border-accent text-accent"}`}>
+                    <span className={`history-status mt-1 inline-block ${badge.expired ? "!bg-transparent border border-danger !text-danger" : "!bg-warm !text-warn"}`}>
                       {badge.label}
                     </span>
                   )}
@@ -365,27 +365,27 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                 <ReceiptForm record={record} paidCents={paid} onClose={() => setReceiptFor(null)} onSaved={refreshPayments} />
               )}
               {recordPayments.length > 0 && (
-                <details className="mt-2 text-sm lg:col-span-2">
-                  <summary className="cursor-pointer text-text-soft">Pagos ({recordPayments.length})</summary>
+                <details className="history-actions text-sm lg:col-span-2">
+                  <summary className="cursor-pointer font-bold text-text-soft">Pagos ({recordPayments.length})</summary>
                   <ul className="mt-2 space-y-1">
                     {recordPayments.map((payment) => (
-                      <li key={payment.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                        <span className="tabular-nums">{payment.paidAt}</span>
-                        <span className="font-semibold tabular-nums">{money(toCents(payment.amount))}</span>
+                      <li key={payment.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                        <span className="amount">{payment.paidAt}</span>
+                        <span className="amount font-bold">{money(toCents(payment.amount))}</span>
                         <span className="text-text-soft">{payment.method}</span>
                         {payment.receiptPath && (
-                          <button type="button" className="text-accent underline" onClick={() => handleOpenReceipt(record, payment.receiptPath)}>
+                          <button type="button" className="secondary-action row-remove" onClick={() => handleOpenReceipt(record, payment.receiptPath)}>
                             Abrir recibo
                           </button>
                         )}
                         {confirmDeleteId === payment.id ? (
                           <>
                             <span className="text-danger">¿Eliminar este pago? El recibo PDF no se borra.</span>
-                            <button type="button" className="text-danger underline" onClick={() => handleDeletePayment(record, payment)}>Sí, eliminar</button>
-                            <button type="button" className="text-text-soft underline" onClick={() => setConfirmDeleteId(null)}>Cancelar</button>
+                            <button type="button" className="secondary-action row-remove text-danger" onClick={() => handleDeletePayment(record, payment)}>Sí, eliminar</button>
+                            <button type="button" className="secondary-action row-remove" onClick={() => setConfirmDeleteId(null)}>Cancelar</button>
                           </>
                         ) : (
-                          <button type="button" className="text-danger underline" onClick={() => setConfirmDeleteId(payment.id)}>Eliminar</button>
+                          <button type="button" className="secondary-action row-remove text-danger" onClick={() => setConfirmDeleteId(payment.id)}>Eliminar</button>
                         )}
                       </li>
                     ))}

@@ -211,11 +211,11 @@ export function ClientsPage() {
 
   if (state.kind === "error") {
     return (
-      <div className="space-y-3 rounded-lg border border-border p-4">
+      <div className="settings-card">
         <p role="alert" className="text-sm text-danger">{state.message}</p>
         <button
           type="button"
-          className="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-surface-raised"
+          className="secondary-action justify-self-start"
           onClick={() => { setState({ kind: "loading" }); void refresh(); }}
         >
           Reintentar
@@ -306,11 +306,11 @@ export function ClientsPage() {
         {notice && <p role="status" className="text-sm text-success">{notice}</p>}
         {deleteError && <p role="alert" className="text-sm text-danger">{deleteError}</p>}
         {clients.length === 0 ? (
-          <p className="rounded-lg border border-border p-4 text-sm text-text-soft">
+          <p className="settings-card text-sm text-text-soft">
             Los clientes que cotices aparecerán aquí. También puedes agregar uno ahora.
           </p>
         ) : visible.length === 0 ? (
-          <p className="rounded-lg border border-border p-4 text-sm text-text-soft">
+          <p className="settings-card text-sm text-text-soft">
             Ningún cliente coincide con la búsqueda.
           </p>
         ) : (

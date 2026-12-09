@@ -7,7 +7,7 @@ import type { QuoteHistoryRecord } from "./db";
 import { addPayment, toCents } from "./payments";
 
 const buttonClassName =
-  "rounded-md border border-border px-3 py-2 text-sm font-medium text-text hover:bg-surface-raised disabled:opacity-60";
+  "secondary-action";
 
 function todayIso() {
   const d = new Date();
@@ -75,7 +75,7 @@ export function ReceiptForm({ record, paidCents, onClose, onSaved }: {
   }
 
   return (
-    <div className="mt-3 space-y-3 rounded-md border border-border bg-well p-3 lg:col-span-2">
+    <div className="history-actions space-y-3 lg:col-span-2">
       <div className="grid gap-3 sm:grid-cols-3">
         <FormField label={`Monto recibido (${record.currency})`} htmlFor={`rec-amount-${record.id}`}>
           <input id={`rec-amount-${record.id}`} type="number" min="0" step="0.01" className={inputClassName} value={amount} onChange={(e) => setAmount(e.target.value)} />
@@ -91,7 +91,7 @@ export function ReceiptForm({ record, paidCents, onClose, onSaved }: {
         <p role="alert" className="text-sm text-danger">El monto supera el saldo pendiente ({money(pendingCents)}).</p>
       )}
       <div className="flex gap-3">
-        <button type="button" className={buttonClassName} disabled={!valid || busy} onClick={handleGenerate}>
+        <button type="button" className="primary-action" disabled={!valid || busy} onClick={handleGenerate}>
           {busy ? "Generando…" : "Generar PDF del recibo"}
         </button>
         <button type="button" className={buttonClassName} disabled={busy} onClick={onClose}>Cancelar</button>

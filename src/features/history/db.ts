@@ -1,4 +1,5 @@
 import { getDb } from "../../lib/db";
+import type { PdfLanguage } from "../pdf/i18n";
 import { quoteExchangeRateSchema, type QuoteFormValues } from "../quote/schema";
 
 export const QUOTE_STATUSES = ["Generada", "Enviada", "Aceptada", "Rechazada"] as const;
@@ -15,6 +16,7 @@ export interface QuoteHistoryRecord {
   hourlyRate: number;
   complexityMultiplierIds: string[];
   currency: string;
+  language: PdfLanguage;
   discountPercent: number;
   paymentTerms: string;
   estimatedDelivery: string;
@@ -47,8 +49,8 @@ export async function saveQuoteToHistory(params: {
       description, hourly_rate, currency, discount_percent, payment_terms,
       estimated_delivery, items_json, additional_charges_json, total, pdf_path,
       status, complexity_multiplier_ids_json, exchange_rate_json, revision_of,
-      down_payment_percent, installments, payment_methods, transfer_details
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+      down_payment_percent, installments, payment_methods, transfer_details, language
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
     ON CONFLICT (id) DO NOTHING`,
     [
       id,
@@ -75,6 +77,7 @@ export async function saveQuoteToHistory(params: {
       quote.installments,
       quote.paymentMethods,
       quote.transferDetails,
+      quote.language,
     ],
   );
 }
@@ -116,6 +119,7 @@ export function historyRecordToFormValues(
     additionalCharges: record.additionalCharges,
     discountPercent: record.discountPercent,
     currency: record.currency as QuoteFormValues["currency"],
+    language: record.language,
     paymentTerms: record.paymentTerms,
     estimatedDelivery: record.estimatedDelivery,
     downPaymentPercent: record.downPaymentPercent,
@@ -151,6 +155,7 @@ interface RawQuoteRow {
   installments: number;
   payment_methods: string;
   transfer_details: string;
+  language: string;
 }
 
 function mapRow(row: RawQuoteRow): QuoteHistoryRecord {
@@ -164,6 +169,7 @@ function mapRow(row: RawQuoteRow): QuoteHistoryRecord {
     description: row.description,
     hourlyRate: row.hourly_rate,
     currency: row.currency,
+    language: row.language === "en" ? "en" : "es",
     discountPercent: row.discount_percent,
     paymentTerms: row.payment_terms,
     estimatedDelivery: row.estimated_delivery,

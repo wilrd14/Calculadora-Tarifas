@@ -73,6 +73,8 @@ export const quoteFormSchema = z.object({
   additionalCharges: z.array(additionalChargeSchema),
   discountPercent: z.coerce.number().min(0, "No puede ser negativo").max(100, "Máximo 100%"),
   currency: z.enum(["DOP", "USD"]),
+  /** Idioma del PDF (cotización y recibo). `.default` para borradores/filas viejas sin el campo. */
+  language: z.enum(["es", "en"]).default("es"),
   paymentTerms: z.string(),
   estimatedDelivery: z.string(),
   /** % del total que se paga al aceptar. `.default` para que borradores/filas viejas sin el campo sigan siendo válidos. */
@@ -117,6 +119,7 @@ export const defaultQuoteFormValues: QuoteFormInput = {
   additionalCharges: [],
   discountPercent: 0,
   currency: DEFAULT_CURRENCY,
+  language: "es",
   paymentTerms: DEFAULT_PAYMENT_TERMS,
   estimatedDelivery: DEFAULT_ESTIMATED_DELIVERY,
   downPaymentPercent: 0,

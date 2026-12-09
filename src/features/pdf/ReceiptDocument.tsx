@@ -1,7 +1,7 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatCurrency, type Currency } from "../../lib/currency";
-import { formatDateDMY } from "../../lib/date";
 import type { FreelancerProfile } from "../settings/db";
+import { formatPdfDate, pdfText, type PdfLanguage } from "./i18n";
 import { FONT_DISPLAY, FONT_MONO, FONT_SANS, registerPdfFonts } from "./fonts";
 
 registerPdfFonts();
@@ -44,10 +44,14 @@ export interface ReceiptDocumentProps {
   previouslyPaid?: number;
   paymentDate: Date;
   paymentMethod: string;
+  language?: PdfLanguage;
 }
 
 export function ReceiptDocument(p: ReceiptDocumentProps) {
   const money = (amount: number) => formatCurrency(amount, p.currency);
+  const lang = p.language ?? "es";
+  const t = pdfText(lang);
+  const fmtDate = (d: Date) => formatPdfDate(d, lang);
   // Centavos enteros para no arrastrar error de coma flotante.
   const pending = Math.max(0, Math.round(p.total * 100) - Math.round((p.previouslyPaid ?? 0) * 100) - Math.round(p.amountReceived * 100)) / 100;
   const f = p.freelancer;
@@ -55,46 +59,46 @@ export function ReceiptDocument(p: ReceiptDocumentProps) {
   const method = p.paymentMethod.trim();
 
   return (
-    <Document title={`Recibo ${p.receiptNumber}`} author={f.name.trim() || undefined} language="es-DO" creationDate={p.paymentDate}>
+    <Document title={`${t.receipt} ${p.receiptNumber}`} author={f.name.trim() || undefined} language={t.docLang} creationDate={p.paymentDate}>
       <Page size="LETTER" style={styles.page}>
         <View style={styles.header}>
           <View style={styles.titleBlock}>
-            <Text style={styles.title}>RECIBO</Text>
-            <Text style={styles.subtitle}>Recibido de {p.clientName}</Text>
+            <Text style={styles.title}>{t.receiptTitle}</Text>
+            <Text style={styles.subtitle}>{t.receivedFrom} {p.clientName}</Text>
           </View>
           <View style={styles.metadata}>
-            <Text style={styles.metadataLabel}>Recibo</Text>
+            <Text style={styles.metadataLabel}>{t.receipt}</Text>
             <Text style={styles.mono}>{p.receiptNumber}</Text>
-            <Text style={styles.metadataText}>Fecha de pago: {formatDateDMY(p.paymentDate)}</Text>
-            <Text style={styles.metadataText}>Cotización {p.quoteNumber}</Text>
+            <Text style={styles.metadataText}>{t.paymentDate}: {fmtDate(p.paymentDate)}</Text>
+            <Text style={styles.metadataText}>{t.quote} {p.quoteNumber}</Text>
           </View>
         </View>
 
         <View style={styles.identity}>
           <View style={styles.column}>
-            <Text style={styles.label}>Emitido por</Text>
+            <Text style={styles.label}>{t.issuedByReceipt}</Text>
             {f.name.trim() && <Text style={styles.strong}>{f.name.trim()}</Text>}
             {details.map((d) => <Text key={d} style={styles.detail}>{d}</Text>)}
           </View>
           <View style={styles.column}>
-            <Text style={styles.label}>Cliente</Text>
+            <Text style={styles.label}>{t.client}</Text>
             <Text style={styles.strong}>{p.clientName}</Text>
           </View>
         </View>
 
         <View style={styles.amountBox}>
-          <Text style={styles.label}>Monto recibido · {p.currency}</Text>
+          <Text style={styles.label}>{t.amountReceived} · {p.currency}</Text>
           <Text style={styles.amountValue}>{money(p.amountReceived)}</Text>
         </View>
 
         <View style={styles.rows}>
-          <Row label="Concepto" value={p.projectName} />
-          <Row label="Total de la cotización" value={money(p.total)} />
-          {!!p.previouslyPaid && <Row label="Pagos anteriores" value={money(p.previouslyPaid)} />}
-          <Row label="Monto recibido" value={money(p.amountReceived)} />
-          <Row label="Saldo pendiente" value={money(pending)} />
-          {method && <Row label="Método de pago" value={method} />}
-          <Row label="Fecha de pago" value={formatDateDMY(p.paymentDate)} />
+          <Row label={t.concept} value={p.projectName} />
+          <Row label={t.quoteTotal} value={money(p.total)} />
+          {!!p.previouslyPaid && <Row label={t.previousPayments} value={money(p.previouslyPaid)} />}
+          <Row label={t.amountReceived} value={money(p.amountReceived)} />
+          <Row label={t.pendingBalance} value={money(pending)} />
+          {method && <Row label={t.paymentMethod} value={method} />}
+          <Row label={t.paymentDate} value={fmtDate(p.paymentDate)} />
         </View>
       </Page>
     </Document>

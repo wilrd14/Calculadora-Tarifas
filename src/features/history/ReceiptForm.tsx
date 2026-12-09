@@ -54,6 +54,7 @@ export function ReceiptForm({ record, paidCents, onClose, onSaved }: {
         previouslyPaid: paidCents / 100,
         paymentDate: new Date(`${date}T00:00:00`),
         paymentMethod: method,
+        language: record.language,
       });
       try {
         await addPayment({ quoteId: record.id, amount: amountNumber, paidAt: date, method, receiptPath: path });

@@ -181,6 +181,7 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
           currency: record.currency as Currency,
           createdAt: record.createdAt,
           freelancerName,
+          language: record.language,
         }),
       );
       setCopiedId(id);

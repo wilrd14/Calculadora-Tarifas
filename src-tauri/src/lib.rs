@@ -244,6 +244,13 @@ fn database_migrations() -> Vec<SqlxMigration> {
                 CREATE INDEX idx_payments_quote_id ON payments(quote_id);",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 16,
+            description: "add_quote_language",
+            // Idioma del PDF por cotización ('es' | 'en').
+            sql: "ALTER TABLE quotes ADD COLUMN language TEXT NOT NULL DEFAULT 'es';",
+            kind: MigrationKind::Up,
+        },
     ]
     .into_iter()
     .map(|migration| {

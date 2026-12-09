@@ -9,13 +9,20 @@ import {
   type QuoteFormValues,
 } from "./schema";
 import { COMPLEXITY_MULTIPLIERS } from "./complexityMultipliers";
-import { PROJECT_ARCHETYPES } from "./archetypes";
+import { PROJECT_ARCHETYPES, archetypeItemsFor, translateArchetypeItemName } from "./archetypes";
+import {
+  DEFAULT_ESTIMATED_DELIVERY,
+  DEFAULT_ESTIMATED_DELIVERY_EN,
+  DEFAULT_PAYMENT_TERMS,
+  DEFAULT_PAYMENT_TERMS_EN,
+} from "../pdf/quoteConditions";
 import {
   FormField,
   SectionHeading,
   inputClassName,
 } from "../../components/FormField";
 import { CURRENCIES, type Currency } from "../../lib/currency";
+import { LANGUAGES, LANGUAGE_LABELS } from "../pdf/i18n";
 import { QuoteItemsField } from "../../components/QuoteItemsField";
 import { QuoteTemplates } from "../templates/QuoteTemplates";
 import type { QuoteTemplate } from "../templates/db";
@@ -290,9 +297,27 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     if (hasExistingScope) {
       setPendingTemplate(archetype);
     } else {
-      replaceItems(archetype.items);
+      replaceItems(archetypeItemsFor(archetype, getValues("language") ?? "es"));
       setPendingTemplate(null);
     }
+  }
+
+  // Solo reacciona al cambio manual del select: traduce los textos prellenados (defaults y nombres de
+  // arquetipo) que siguen idénticos al original; lo que el usuario editó no se toca.
+  function handleLanguageChange(event: ChangeEvent<HTMLSelectElement>) {
+    const to = event.target.value === "en" ? "en" : "es";
+    const defaults = {
+      es: { paymentTerms: DEFAULT_PAYMENT_TERMS, estimatedDelivery: DEFAULT_ESTIMATED_DELIVERY },
+      en: { paymentTerms: DEFAULT_PAYMENT_TERMS_EN, estimatedDelivery: DEFAULT_ESTIMATED_DELIVERY_EN },
+    };
+    const from = to === "en" ? "es" : "en";
+    for (const field of ["paymentTerms", "estimatedDelivery"] as const) {
+      if (getValues(field) === defaults[from][field]) setValue(field, defaults[to][field], { shouldDirty: true });
+    }
+    getValues("items").forEach((item, index) => {
+      const name = translateArchetypeItemName(item.name, to);
+      if (name !== item.name) setValue(`items.${index}.name`, name, { shouldDirty: true });
+    });
   }
 
   const newRate = rateOffer && (
@@ -464,7 +489,7 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
                   <p className="mb-2">La plantilla de {pendingTemplate.projectType} reemplazará las funcionalidades actuales.</p>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="secondary-action" onClick={() => {
-                      replaceItems(pendingTemplate.items);
+                      replaceItems(archetypeItemsFor(pendingTemplate, getValues("language") ?? "es"));
                       setPendingTemplate(null);
                     }}>Aplicar plantilla</button>
                     <button type="button" className="secondary-action" onClick={() => setPendingTemplate(null)}>
@@ -523,6 +548,16 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
                   {CURRENCIES.map((currency) => (
                     <option key={currency} value={currency}>
                       {currency}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label="Idioma del PDF" htmlFor={`${id}-language`}>
+                <select id={`${id}-language`} className={inputClassName} {...register("language", { onChange: handleLanguageChange })}>
+                  {LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {LANGUAGE_LABELS[lang]}
                     </option>
                   ))}
                 </select>

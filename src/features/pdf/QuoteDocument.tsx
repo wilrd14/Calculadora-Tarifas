@@ -1,7 +1,7 @@
 import { Document, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { calculatePaymentSchedule, calculateQuote } from "../../lib/calculate";
 import { formatCurrency } from "../../lib/currency";
-import { addDays, formatDateDMY } from "../../lib/date";
+import { addDays } from "../../lib/date";
 import type { FreelancerProfile } from "../settings/db";
 import type { QuoteFormValues } from "../quote/schema";
 import {
@@ -9,6 +9,7 @@ import {
   sumComplexityMultipliers,
 } from "../quote/complexityMultipliers";
 import { FONT_DISPLAY, FONT_MONO, FONT_SANS, registerPdfFonts } from "./fonts";
+import { formatPdfDate, pdfText, scheduleLabel } from "./i18n";
 import { QUOTE_VALIDITY_DAYS } from "./quoteConditions";
 
 registerPdfFonts();
@@ -137,6 +138,9 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
   const schedule = calculatePaymentSchedule(result.total, quote.downPaymentPercent, quote.installments, date);
   const validUntil = addDays(date, QUOTE_VALIDITY_DAYS);
   const money = (amount: number) => formatCurrency(amount, quote.currency);
+  const lang = quote.language;
+  const t = pdfText(lang);
+  const fmtDate = (d: Date) => formatPdfDate(d, lang);
   const name = freelancer.name.trim();
   const tagline = freelancer.tagline.trim();
   const email = freelancer.email.trim();
@@ -153,21 +157,21 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
   const total = `${totalAmount} ${quote.currency}`;
 
   return (
-    <Document title={`Cotización - ${quote.projectName}`} author={name || undefined} language="es-DO" creationDate={date}>
+    <Document title={`${t.quoteTitle} - ${quote.projectName}`} author={name || undefined} language={t.docLang} creationDate={date}>
       <Page size="LETTER" style={styles.page}>
         <View style={styles.header}>
           <View style={styles.titleBlock}>
             <Text style={styles.title}>{quote.projectName}</Text>
-            <Text style={styles.subtitle}>Preparada para {quote.clientName}</Text>
+            <Text style={styles.subtitle}>{t.preparedFor} {quote.clientName}</Text>
           </View>
           <View style={styles.metadata}>
-            <Text style={styles.metadataLabel}>Cotización</Text>
+            <Text style={styles.metadataLabel}>{t.quote}</Text>
             <Text style={styles.quoteNumber}>{quoteNumber}</Text>
-            <Text style={styles.metadataText}>Emitida el {formatDateDMY(date)}</Text>
-            <Text style={styles.metadataText}>Válida hasta el {formatDateDMY(validUntil)}</Text>
+            <Text style={styles.metadataText}>{t.issuedOn} {fmtDate(date)}</Text>
+            <Text style={styles.metadataText}>{t.validUntil} {fmtDate(validUntil)}</Text>
             {quote.revisionOf && (
               <>
-                <Text style={styles.metadataText}>Revisión de</Text>
+                <Text style={styles.metadataText}>{t.revisionOf}</Text>
                 <Text style={styles.quoteNumber}>{quote.revisionOf}</Text>
               </>
             )}
@@ -176,26 +180,26 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
 
         <View style={styles.summary}>
           <View style={styles.price}>
-            <Text style={styles.label}>Total de la cotización · {quote.currency}</Text>
+            <Text style={styles.label}>{t.quoteTotal} · {quote.currency}</Text>
             <Text style={[styles.priceValue, { fontSize: Math.min(22, 290 / totalAmount.length) }]}>
               {totalAmount}
             </Text>
           </View>
-          {delivery && <SummaryTerm label="Entrega estimada" value={delivery} />}
-          {terms && <SummaryTerm label="Forma de pago" value={terms} />}
+          {delivery && <SummaryTerm label={t.estimatedDelivery} value={delivery} />}
+          {terms && <SummaryTerm label={t.paymentTerms} value={terms} />}
         </View>
 
         {(paymentMethods || transferDetails) && (
           <View style={styles.paymentBox} wrap={false}>
             {paymentMethods && (
               <View style={styles.paymentColumn}>
-                <Text style={styles.sectionTitle}>Métodos de pago</Text>
+                <Text style={styles.sectionTitle}>{t.paymentMethods}</Text>
                 <Text style={styles.bodyText}>{paymentMethods}</Text>
               </View>
             )}
             {transferDetails && (
               <View style={styles.paymentColumn}>
-                <Text style={styles.sectionTitle}>Transferencia · {quote.currency}</Text>
+                <Text style={styles.sectionTitle}>{t.transfer} · {quote.currency}</Text>
                 <Text style={styles.bodyText}>{transferDetails}</Text>
               </View>
             )}
@@ -206,7 +210,7 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
           <View style={styles.identity}>
             {hasFreelancer && (
               <View style={styles.identityColumn}>
-                <Text style={styles.label}>Emitida por</Text>
+                <Text style={styles.label}>{t.issuedBy}</Text>
                 {name && <Text style={styles.identityName}>{name}</Text>}
                 {tagline && <Text style={styles.detail}>{tagline}</Text>}
                 {email && <Link src={`mailto:${email}`} style={[styles.detail, styles.link]}>{email}</Link>}
@@ -217,7 +221,7 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
             )}
             {quote.clientContact.trim() && (
               <View style={styles.identityColumn}>
-                <Text style={styles.label}>Contacto del cliente</Text>
+                <Text style={styles.label}>{t.clientContact}</Text>
                 <Text style={styles.detail}>{quote.clientContact}</Text>
               </View>
             )}
@@ -225,24 +229,24 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
         )}
 
         <View style={styles.scope}>
-          <Text style={styles.sectionTitle} minPresenceAhead={17}>Alcance del proyecto</Text>
-          <Text style={styles.label}>Tipo de proyecto · {quote.projectType}</Text>
+          <Text style={styles.sectionTitle} minPresenceAhead={17}>{t.scope}</Text>
+          <Text style={styles.label}>{t.projectType} · {t.projectTypes[quote.projectType] ?? quote.projectType}</Text>
           {description && <Text style={styles.bodyText}>{description}</Text>}
         </View>
 
         <View style={styles.table} minPresenceAhead={42}>
           <View style={styles.tableHeader} fixed>
-            <Text style={[styles.tableHeaderText, styles.colName]}>Funcionalidad / módulo</Text>
-            <Text style={[styles.tableHeaderText, styles.colHours]}>Horas</Text>
-            <Text style={[styles.tableHeaderText, styles.colRate]}>Tarifa/h</Text>
-            <Text style={[styles.tableHeaderText, styles.colSubtotal]}>Importe</Text>
+            <Text style={[styles.tableHeaderText, styles.colName]}>{t.featureModule}</Text>
+            <Text style={[styles.tableHeaderText, styles.colHours]}>{t.hours}</Text>
+            <Text style={[styles.tableHeaderText, styles.colRate]}>{t.ratePerHour}</Text>
+            <Text style={[styles.tableHeaderText, styles.colSubtotal]}>{t.amount}</Text>
           </View>
           {quote.items.map((item, index) => (
             <View style={styles.tableRow} key={index} wrap={item.name.length > 500}>
               <View style={styles.colName}>
                 <Text style={styles.itemName}>{item.name}</Text>
                 {item.complexity !== "Personalizado" && (
-                  <Text style={styles.itemNote}>Complejidad · {item.complexity}</Text>
+                  <Text style={styles.itemNote}>{t.complexity} · {t.complexityLevels[item.complexity] ?? item.complexity}</Text>
                 )}
               </View>
               <Text style={[styles.figures, styles.colHours]}>{item.hours}</Text>
@@ -253,13 +257,13 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
         </View>
 
         <View style={styles.totals} wrap={quote.additionalCharges.length > 8 || quote.additionalCharges.some(({ name }) => name.length > 200)}>
-          <Text style={styles.sectionTitle} minPresenceAhead={26}>Desglose del precio</Text>
-          <TotalLine label="Mano de obra" amount={money(result.laborSubtotal)} />
+          <Text style={styles.sectionTitle} minPresenceAhead={26}>{t.priceBreakdown}</Text>
+          <TotalLine label={t.labor} amount={money(result.laborSubtotal)} />
           {complexityMultiplierPercent > 0 && (
             <>
-              <TotalLine label={`Recargo por complejidad (+${complexityMultiplierPercent} %)`} amount={money(result.complexityAmount)} />
+              <TotalLine label={`${t.complexitySurcharge} (+${complexityMultiplierPercent} %)`} amount={money(result.complexityAmount)} />
               <Text style={styles.itemNote}>
-                {selectedMultipliers.map((multiplier) => `${multiplier.label} (+${multiplier.percent} %)`).join(" · ")}
+                {selectedMultipliers.map((multiplier) => `${t.multipliers[multiplier.id] ?? multiplier.label} (+${multiplier.percent} %)`).join(" · ")}
               </Text>
             </>
           )}
@@ -269,12 +273,12 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
           <View wrap={false}>
             {quote.discountPercent > 0 && (
               <>
-                <TotalLine label="Subtotal antes de descuento" amount={money(result.subtotal)} />
-                <TotalLine label={`Descuento (${quote.discountPercent} %)`} amount={`- ${money(result.discountAmount)}`} />
+                <TotalLine label={t.subtotalBeforeDiscount} amount={money(result.subtotal)} />
+                <TotalLine label={`${t.discount} (${quote.discountPercent} %)`} amount={`- ${money(result.discountAmount)}`} />
               </>
             )}
             <View style={styles.grandTotal}>
-              <Text style={styles.sectionTitle}>Total</Text>
+              <Text style={styles.sectionTitle}>{t.total}</Text>
               <Text style={styles.grandTotalValue}>{total}</Text>
             </View>
           </View>
@@ -282,17 +286,17 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
 
         {schedule.length > 0 && (
           <View style={styles.table} minPresenceAhead={42}>
-            <Text style={styles.sectionTitle}>Calendario de pagos</Text>
+            <Text style={styles.sectionTitle}>{t.paymentSchedule}</Text>
             <View style={[styles.tableHeader, { marginTop: 6 }]}>
-              <Text style={[styles.tableHeaderText, styles.colName]}>Pago</Text>
-              <Text style={[styles.tableHeaderText, styles.colRate]}>Fecha</Text>
+              <Text style={[styles.tableHeaderText, styles.colName]}>{t.payment}</Text>
+              <Text style={[styles.tableHeaderText, styles.colRate]}>{t.date}</Text>
               <Text style={[styles.tableHeaderText, styles.colHours]}>%</Text>
-              <Text style={[styles.tableHeaderText, styles.colSubtotal]}>Monto</Text>
+              <Text style={[styles.tableHeaderText, styles.colSubtotal]}>{t.monthAmount}</Text>
             </View>
             {schedule.map((row) => (
               <View style={styles.tableRow} key={row.label} wrap={false}>
-                <Text style={[styles.itemName, styles.colName]}>{row.label}</Text>
-                <Text style={[styles.figures, styles.colRate]}>{formatDateDMY(row.date)}</Text>
+                <Text style={[styles.itemName, styles.colName]}>{scheduleLabel(row.label, lang)}</Text>
+                <Text style={[styles.figures, styles.colRate]}>{fmtDate(row.date)}</Text>
                 <Text style={[styles.figures, styles.colHours]}>{row.percent.toFixed(1)}</Text>
                 <Text style={[styles.figures, styles.colSubtotal]}>{money(row.amount)}</Text>
               </View>
@@ -302,7 +306,7 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
 
         <View style={styles.footer} fixed>
           <Text>{quoteNumber}</Text>
-          <Text render={({ pageNumber, totalPages }) => `Página ${pageNumber} de ${totalPages}`} />
+          <Text render={({ pageNumber, totalPages }) => t.page(pageNumber, totalPages)} />
         </View>
       </Page>
     </Document>

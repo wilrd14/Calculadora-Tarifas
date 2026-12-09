@@ -216,11 +216,19 @@ async fn validate(
         return Err("El formato o la versión del respaldo no es compatible.".into());
     }
     for table in TABLES {
+        let fields = columns(conn, table).await?;
         let rows = backup
             .tables
-            .get(table)
+            .get_mut(table)
             .ok_or("Faltan datos en el respaldo.")?;
-        let fields = columns(conn, table).await?;
+        // Respaldos anteriores a quotes.language: se restauran en español.
+        if table == "quotes" && fields.iter().any(|(name, _, _)| name == "language") {
+            for row in rows.iter_mut() {
+                if let Some(object) = row.as_object_mut() {
+                    object.entry("language").or_insert_with(|| "es".into());
+                }
+            }
+        }
         for row in rows {
             let object = row
                 .as_object()

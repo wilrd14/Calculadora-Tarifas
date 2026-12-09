@@ -2,6 +2,7 @@ import { pdf } from "@react-pdf/renderer";
 import { join } from "@tauri-apps/api/path";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import type { Currency } from "../../lib/currency";
+import type { PdfLanguage } from "./i18n";
 import { getSettings, settingsToFreelancerProfile } from "../settings/db";
 import { ensureClientDir, sanitizeFileNamePart } from "./generateQuotePdf";
 import { ReceiptDocument } from "./ReceiptDocument";
@@ -16,6 +17,7 @@ export interface ReceiptInput {
   previouslyPaid: number;
   paymentDate: Date;
   paymentMethod: string;
+  language: PdfLanguage;
 }
 
 /** Recibo sin estado: mismo consecutivo que la cotización (COT-0001 -> REC-0001). Devuelve la ruta guardada. */

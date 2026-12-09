@@ -3,6 +3,8 @@ import { exists } from "@tauri-apps/plugin-fs";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { RevisionDetails } from "./RevisionDetails";
 import { expiryBadge } from "./expiry";
+import { buildShareMessage } from "./shareMessage";
+import { getSettings } from "../settings/db";
 import { FormField, inputClassName } from "../../components/FormField";
 import { formatCurrency, type Currency } from "../../lib/currency";
 import type { QuoteFormValues } from "../quote/schema";
@@ -47,6 +49,7 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
   const [pendingStatuses, setPendingStatuses] = useState<Record<string, boolean>>({});
   const [opening, setOpening] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const recordsById = new Map(records.map((record) => [record.id, record]));
   const query = searchText(search.trim());
@@ -123,6 +126,34 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
       }));
     } finally {
       setOpening((current) => ({ ...current, [id]: false }));
+    }
+  }
+
+  async function handleCopyMessage(record: QuoteHistoryRecord) {
+    const { id } = record;
+    setErrors((current) => ({ ...current, [id]: "" }));
+    try {
+      // Sin firma si la configuración no carga.
+      const freelancerName = await getSettings().then((s) => s.freelancerName, () => undefined);
+      await navigator.clipboard.writeText(
+        buildShareMessage({
+          clientName: record.clientName,
+          quoteNumber: record.id,
+          projectName: record.projectName,
+          total: record.total,
+          currency: record.currency as Currency,
+          createdAt: record.createdAt,
+          freelancerName,
+        }),
+      );
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 2000);
+    } catch (error) {
+      console.error("Error copiando el mensaje:", error);
+      setErrors((current) => ({
+        ...current,
+        [id]: "No se pudo copiar al portapapeles.",
+      }));
     }
   }
 
@@ -254,6 +285,14 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                   className={actionClassName}
                 >
                   {opening[record.id] ? "Abriendo…" : "Abrir PDF"}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Copiar mensaje de ${record.projectName}`}
+                  onClick={() => handleCopyMessage(record)}
+                  className={actionClassName}
+                >
+                  {copiedId === record.id ? "Copiado" : "Copiar mensaje"}
                 </button>
                 <button
                   type="button"

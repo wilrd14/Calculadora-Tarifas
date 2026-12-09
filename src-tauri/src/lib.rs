@@ -212,6 +212,14 @@ fn database_migrations() -> Vec<SqlxMigration> {
                 ALTER TABLE quotes ADD COLUMN transfer_details TEXT NOT NULL DEFAULT '';",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 13,
+            description: "add_next_quote_number",
+            // Contador del consecutivo COT-0001…; las cotizaciones viejas
+            // conservan su id con otro formato, así que se empieza en 1.
+            sql: "ALTER TABLE settings ADD COLUMN next_quote_number INTEGER NOT NULL DEFAULT 1;",
+            kind: MigrationKind::Up,
+        },
     ]
     .into_iter()
     .map(|migration| {

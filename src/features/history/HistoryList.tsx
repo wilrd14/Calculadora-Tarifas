@@ -17,6 +17,7 @@ import {
   type QuoteHistoryRecord,
   type QuoteStatus,
 } from "./db";
+import { deletePayment, listPaymentsByQuote, paidCents, toCents, type PaymentRecord } from "./payments";
 
 type LoadState =
   | { kind: "loading" }
@@ -52,6 +53,12 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
+  const [payments, setPayments] = useState<Record<string, PaymentRecord[]>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  function refreshPayments() {
+    listPaymentsByQuote().then(setPayments).catch((error: unknown) => console.error("Error cargando pagos:", error));
+  }
 
   const recordsById = new Map(records.map((record) => [record.id, record]));
   const query = searchText(search.trim());
@@ -87,6 +94,34 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
       cancelled = true;
     };
   }, [loadAttempt]);
+
+  useEffect(refreshPayments, [loadAttempt]);
+
+  async function handleDeletePayment(record: QuoteHistoryRecord, payment: PaymentRecord) {
+    setConfirmDeleteId(null);
+    setErrors((current) => ({ ...current, [record.id]: "" }));
+    try {
+      await deletePayment(payment.id);
+      refreshPayments();
+    } catch (error) {
+      console.error("Error eliminando el pago:", error);
+      setErrors((current) => ({ ...current, [record.id]: "No se pudo eliminar el pago." }));
+    }
+  }
+
+  async function handleOpenReceipt(record: QuoteHistoryRecord, path: string) {
+    setErrors((current) => ({ ...current, [record.id]: "" }));
+    try {
+      if (!path || !(await exists(path))) {
+        setErrors((current) => ({ ...current, [record.id]: "No se encontró el recibo. Si lo moviste, devuélvelo a Documentos/Cotizaciones." }));
+        return;
+      }
+      await openPath(path);
+    } catch (error) {
+      console.error("Error abriendo el recibo:", error);
+      setErrors((current) => ({ ...current, [record.id]: "No se pudo abrir el recibo." }));
+    }
+  }
 
   async function handleStatusChange(id: string, status: QuoteStatus) {
     setPendingStatuses((current) => ({ ...current, [id]: true }));
@@ -238,6 +273,10 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
         <ul className="divide-y divide-border rounded-lg border border-border">
           {filteredRecords.map((record) => {
             const badge = expiryBadge(record.status, record.createdAt);
+            const recordPayments = payments[record.id] ?? [];
+            const paid = paidCents(recordPayments);
+            const balance = toCents(record.total) - paid;
+            const money = (cents: number) => formatCurrency(cents / 100, record.currency as Currency);
             return (
             <li key={record.id} className="px-4 py-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-6">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -250,6 +289,14 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                     </time>
                   </p>
                   <p className="mt-1 wrap-anywhere text-xs text-text-faint">{record.id}</p>
+                  {record.status === "Aceptada" && (
+                    <p className="mt-1 text-xs text-text-soft">
+                      Pagado {money(paid)} de {money(toCents(record.total))} · Saldo {money(Math.max(balance, 0))}
+                      {balance <= 0 && recordPayments.length > 0 && (
+                        <span className="ml-2 inline-block rounded-md border border-success px-2 py-0.5 font-medium text-success">Pagada</span>
+                      )}
+                    </p>
+                  )}
                   {badge && (
                     <span className={`mt-1 inline-block rounded-md border px-2 py-0.5 text-xs font-medium ${badge.expired ? "border-danger text-danger" : "border-accent text-accent"}`}>
                       {badge.label}
@@ -312,7 +359,7 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                 >
                   Duplicar
                 </button>
-                {record.status === "Aceptada" && (
+                {record.status === "Aceptada" && balance > 0 && (
                   <button
                     type="button"
                     aria-label={`Generar recibo de ${record.projectName}`}
@@ -324,7 +371,35 @@ export function HistoryList({ onCreateDraft }: HistoryListProps) {
                 )}
               </div>
               {receiptFor === record.id && record.status === "Aceptada" && (
-                <ReceiptForm record={record} onClose={() => setReceiptFor(null)} />
+                <ReceiptForm record={record} paidCents={paid} onClose={() => setReceiptFor(null)} onSaved={refreshPayments} />
+              )}
+              {recordPayments.length > 0 && (
+                <details className="mt-2 text-sm lg:col-span-2">
+                  <summary className="cursor-pointer text-text-soft">Pagos ({recordPayments.length})</summary>
+                  <ul className="mt-2 space-y-1">
+                    {recordPayments.map((payment) => (
+                      <li key={payment.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                        <span className="tabular-nums">{payment.paidAt}</span>
+                        <span className="font-semibold tabular-nums">{money(toCents(payment.amount))}</span>
+                        <span className="text-text-soft">{payment.method}</span>
+                        {payment.receiptPath && (
+                          <button type="button" className="text-accent underline" onClick={() => handleOpenReceipt(record, payment.receiptPath)}>
+                            Abrir recibo
+                          </button>
+                        )}
+                        {confirmDeleteId === payment.id ? (
+                          <>
+                            <span className="text-danger">¿Eliminar este pago? El recibo PDF no se borra.</span>
+                            <button type="button" className="text-danger underline" onClick={() => handleDeletePayment(record, payment)}>Sí, eliminar</button>
+                            <button type="button" className="text-text-soft underline" onClick={() => setConfirmDeleteId(null)}>Cancelar</button>
+                          </>
+                        ) : (
+                          <button type="button" className="text-danger underline" onClick={() => setConfirmDeleteId(payment.id)}>Eliminar</button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               )}
               {record.revisionOf && (
                 <RevisionDetails

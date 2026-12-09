@@ -40,6 +40,8 @@ export interface ReceiptDocumentProps {
   currency: Currency;
   total: number;
   amountReceived: number;
+  /** Suma de pagos anteriores de esta cotización (0 si es el primero). */
+  previouslyPaid?: number;
   paymentDate: Date;
   paymentMethod: string;
 }
@@ -47,7 +49,7 @@ export interface ReceiptDocumentProps {
 export function ReceiptDocument(p: ReceiptDocumentProps) {
   const money = (amount: number) => formatCurrency(amount, p.currency);
   // Centavos enteros para no arrastrar error de coma flotante.
-  const pending = Math.max(0, Math.round(p.total * 100) - Math.round(p.amountReceived * 100)) / 100;
+  const pending = Math.max(0, Math.round(p.total * 100) - Math.round((p.previouslyPaid ?? 0) * 100) - Math.round(p.amountReceived * 100)) / 100;
   const f = p.freelancer;
   const details = [f.tagline, f.email, f.phone, f.portfolio].map((v) => v.trim()).filter(Boolean);
   const method = p.paymentMethod.trim();
@@ -88,6 +90,7 @@ export function ReceiptDocument(p: ReceiptDocumentProps) {
         <View style={styles.rows}>
           <Row label="Concepto" value={p.projectName} />
           <Row label="Total de la cotización" value={money(p.total)} />
+          {!!p.previouslyPaid && <Row label="Pagos anteriores" value={money(p.previouslyPaid)} />}
           <Row label="Monto recibido" value={money(p.amountReceived)} />
           <Row label="Saldo pendiente" value={money(pending)} />
           {method && <Row label="Método de pago" value={method} />}

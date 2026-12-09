@@ -228,6 +228,22 @@ fn database_migrations() -> Vec<SqlxMigration> {
                 ALTER TABLE clients ADD COLUMN hourly_rate_currency TEXT;",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 15,
+            description: "create_payments",
+            // Pagos recibidos por cotización (cada recibo PDF registra uno).
+            sql: "CREATE TABLE payments (
+                    id TEXT PRIMARY KEY,
+                    quote_id TEXT NOT NULL REFERENCES quotes(id),
+                    amount REAL NOT NULL,
+                    paid_at TEXT NOT NULL,
+                    method TEXT,
+                    receipt_path TEXT,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX idx_payments_quote_id ON payments(quote_id);",
+            kind: MigrationKind::Up,
+        },
     ]
     .into_iter()
     .map(|migration| {

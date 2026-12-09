@@ -11,12 +11,14 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
-const TABLES: [&str; 5] = [
+// payments al final: referencia quotes (restore ya difiere las FK).
+const TABLES: [&str; 6] = [
     "settings",
     "clients",
     "quotes",
     "quote_drafts",
     "quote_templates",
+    "payments",
 ];
 const LIMIT: usize = 64 * 1024 * 1024;
 
@@ -202,8 +204,10 @@ async fn validate(
     if content.len() > LIMIT {
         return Err("El respaldo excede el límite de 64 MB.".into());
     }
-    let backup: Backup = serde_json::from_str(content)
+    let mut backup: Backup = serde_json::from_str(content)
         .map_err(|_| "El archivo no es un respaldo de Cotizo.".to_string())?;
+    // Respaldos anteriores a la tabla payments no la traen: se restaura vacía.
+    backup.tables.entry("payments".into()).or_default();
     if backup.format != "calculadora-tarifas"
         || backup.version != 1
         || backup.tables.len() != TABLES.len()
@@ -401,7 +405,8 @@ mod tests {
              CREATE TABLE quotes (id TEXT PRIMARY KEY, pdf_path TEXT NOT NULL, revision_of TEXT REFERENCES quotes(id));
              CREATE TABLE clients (id TEXT PRIMARY KEY);
              CREATE TABLE quote_drafts (id TEXT PRIMARY KEY);
-             CREATE TABLE quote_templates (id TEXT PRIMARY KEY);"
+             CREATE TABLE quote_templates (id TEXT PRIMARY KEY);
+             CREATE TABLE payments (id TEXT PRIMARY KEY, quote_id TEXT NOT NULL REFERENCES quotes(id), amount REAL NOT NULL);"
         ).execute(&mut db).await.unwrap();
         db
     }

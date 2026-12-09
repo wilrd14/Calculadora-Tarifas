@@ -13,6 +13,7 @@ export interface ReceiptInput {
   currency: Currency;
   total: number;
   amountReceived: number;
+  previouslyPaid: number;
   paymentDate: Date;
   paymentMethod: string;
 }

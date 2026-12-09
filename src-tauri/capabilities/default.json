@@ -9,7 +9,10 @@
     "opener:default",
     {
       "identifier": "opener:allow-open-path",
-      "allow": [{ "path": "$DOCUMENT/Cotizaciones/*.pdf" }]
+      "allow": [
+        { "path": "$DOCUMENT/Cotizaciones/*.pdf" },
+        { "path": "$DOCUMENT/Cotizaciones/*/*.pdf" }
+      ]
     },
     "fs:default",
     "fs:allow-exists",

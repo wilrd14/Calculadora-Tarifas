@@ -1,9 +1,9 @@
 import { pdf } from "@react-pdf/renderer";
-import { documentDir, join } from "@tauri-apps/api/path";
-import { mkdir, writeFile } from "@tauri-apps/plugin-fs";
+import { join } from "@tauri-apps/api/path";
+import { writeFile } from "@tauri-apps/plugin-fs";
 import type { Currency } from "../../lib/currency";
 import { getSettings, settingsToFreelancerProfile } from "../settings/db";
-import { sanitizeFileNamePart } from "./generateQuotePdf";
+import { ensureClientDir, sanitizeFileNamePart } from "./generateQuotePdf";
 import { ReceiptDocument } from "./ReceiptDocument";
 
 export interface ReceiptInput {
@@ -25,9 +25,7 @@ export async function generateAndSaveReceiptPdf(input: ReceiptInput): Promise<st
     <ReceiptDocument {...input} receiptNumber={receiptNumber} freelancer={settingsToFreelancerProfile(settings)} />,
   ).toBlob();
 
-  const dir = await join(await documentDir(), "Cotizaciones");
-  await mkdir(dir, { recursive: true });
-  // Mismo nombre = se sobrescribe; es lo esperado al regenerar el recibo de la misma cotización.
+  const dir = await ensureClientDir(input.clientName);
   // Sufijo con hora: varios recibos de una misma cotización (anticipo, cuotas) no se pisan.
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
   const path = await join(dir, `${receiptNumber} - ${sanitizeFileNamePart(input.clientName)} - ${stamp}.pdf`);

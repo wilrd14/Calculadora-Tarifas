@@ -57,6 +57,13 @@ export async function prepareQuotePdf(quote: QuoteFormValues): Promise<PreparedQ
   return { blob, quoteNumber, sequence, date, total };
 }
 
+/** Carpeta del cliente dentro de Documentos/Cotizaciones (se crea si no existe). */
+export async function ensureClientDir(clientName: string): Promise<string> {
+  const dir = await join(await documentDir(), QUOTES_SUBFOLDER, sanitizeFileNamePart(clientName));
+  await mkdir(dir, { recursive: true });
+  return dir;
+}
+
 /** Guarda exactamente el PDF previsualizado, o prepara uno para una exportación directa. */
 export async function generateAndSaveQuotePdf(
   quote: QuoteFormValues,
@@ -64,8 +71,7 @@ export async function generateAndSaveQuotePdf(
 ): Promise<GeneratedQuotePdf> {
   const { blob, quoteNumber, sequence, total } = prepared ?? await prepareQuotePdf(quote);
   await claimQuoteSequence(sequence);
-  const quotesDir = await join(await documentDir(), QUOTES_SUBFOLDER);
-  await mkdir(quotesDir, { recursive: true });
+  const quotesDir = await ensureClientDir(quote.clientName);
 
   const fileName = `${quoteNumber} - ${sanitizeFileNamePart(quote.clientName)}.pdf`;
   const path = await join(quotesDir, fileName);

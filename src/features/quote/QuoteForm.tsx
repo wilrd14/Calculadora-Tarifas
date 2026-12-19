@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
-import { FormProvider, get, useFieldArray, useForm, type FieldErrors } from "react-hook-form";
+import { FormProvider, get, useFieldArray, useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   defaultQuoteFormValues,
@@ -7,7 +7,7 @@ import {
   type QuoteFormInput,
   type QuoteFormValues,
 } from "./schema";
-import { COMPLEXITY_MULTIPLIERS } from "./complexityMultipliers";
+import { normalizeMultipliers, type ComplexityMultiplier } from "./complexityMultipliers";
 import { PROJECT_ARCHETYPES, archetypeItemsFor, translateArchetypeItemName } from "./archetypes";
 import {
   DEFAULT_ESTIMATED_DELIVERY,
@@ -103,6 +103,18 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
   } = useFieldArray({ control: form.control, name: "items" });
 
   const charges = useFieldArray({ control: form.control, name: "additionalCharges" });
+
+  const [surcharges, setSurcharges] = useState<ComplexityMultiplier[]>([]);
+  const selectedSurcharges = normalizeMultipliers(useWatch({ control: form.control, name: "complexityMultiplierIds" }));
+  // Los recargos del usuario, más los que esta cotización ya trae y él borró o cambió después.
+  const surchargeOptions = [
+    ...surcharges.map((s) => selectedSurcharges.find(({ id: selected }) => selected === s.id) ?? s),
+    ...selectedSurcharges.filter((selected) => !surcharges.some(({ id: s }) => s === selected.id)),
+  ];
+  function toggleSurcharge(multiplier: ComplexityMultiplier, checked: boolean) {
+    const rest = selectedSurcharges.filter(({ id: selected }) => selected !== multiplier.id);
+    setValue("complexityMultiplierIds", checked ? [...rest, multiplier] : rest, { shouldDirty: true });
+  }
 
   function applySavedTemplate(values: QuoteTemplate["values"]) {
     setPendingTemplate(null);
@@ -213,6 +225,11 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
       if (cancelled) return;
       savedAccounts.current = { DOP: settings.transferAccountDop, USD: settings.transferAccountUsd };
       builtinArchetypes.current = settings.builtinArchetypes;
+      // shortcut: si fallan, solo se ven los recargos ya marcados; la cotización sigue funcionando.
+      import("../surcharges/db")
+        .then(({ listSurcharges }) => listSurcharges())
+        .then((list) => { if (!cancelled) setSurcharges(list); })
+        .catch(() => {});
       const newDraft = !defaultsLoaded.current;
       if (newDraft) {
         defaultsLoaded.current = true;
@@ -652,17 +669,20 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
               )}
             </div>
             <h3 className="font-semibold">Recargos de complejidad</h3>
+            {surchargeOptions.length === 0 && (
+              <p className="text-sm text-text-soft">No tienes recargos. Créalos en Configuración → Recargos.</p>
+            )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {COMPLEXITY_MULTIPLIERS.map((multiplier) => (
+              {surchargeOptions.map((multiplier) => (
                 <label
                   key={multiplier.id}
                   className="flex items-center gap-2 rounded border border-border bg-well px-3 py-2 text-sm text-text-soft has-[:checked]:border-accent has-[:checked]:text-text"
                 >
                   <input
                     type="checkbox"
-                    value={multiplier.id}
                     className="accent-accent"
-                    {...register("complexityMultiplierIds")}
+                    checked={selectedSurcharges.some(({ id: selected }) => selected === multiplier.id)}
+                    onChange={(event) => toggleSurcharge(multiplier, event.target.checked)}
                   />
                   {multiplier.label}
                   <span className="ml-auto amount text-sm font-medium">

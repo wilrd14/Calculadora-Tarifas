@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { completeOnboarding } from "../settings/db";
 import { SettingsPage } from "../settings/SettingsPage";
+import { SurchargesEditor } from "../surcharges/SurchargesEditor";
 import { TemplateStep } from "./TemplateStep";
 
-const TEMPLATE_STEP = 4;
+const SURCHARGES_STEP = 4;
+const TEMPLATE_STEP = 5;
 const SETTINGS_FORM_ID = "onboarding-settings";
 
 const steps = [
@@ -11,6 +13,7 @@ const steps = [
   { label: "Tarifa y moneda", title: "¿Cuánto cobras por hora?", lead: "Es el punto de partida de cada cotización nueva. Podrás ajustarla en cada proyecto." },
   { label: "Tus datos", title: "Así te verá tu cliente", lead: "Tu nombre y tus datos de contacto encabezan la hoja de cotización que recibe tu cliente." },
   { label: "Pagos", title: "Cómo te pagan", lead: "Los métodos de pago y tus cuentas para transferencias se copian en cada cotización. Puedes dejarlos en blanco y completarlos después." },
+  { label: "Recargos", title: "Cobra extra por lo especial", lead: "Un recargo es un porcentaje que se suma a tus horas cuando el trabajo lo pide: una entrega urgente, trabajar en fin de semana, revisiones de más. Créalos una vez y márcalos en cada cotización. Si no los necesitas, continúa sin crear ninguno." },
   { label: "Plantillas", title: "Crea tu primera plantilla", lead: "Una plantilla es un punto de partida reutilizable: un tipo de proyecto con su trabajo típico, las horas de cada parte y tus cargos fijos. Al cotizar la cargas y ajustas solo lo que cambie." },
   { label: "Listo", title: "Todo listo para cotizar", lead: "Puedes cambiar cualquiera de estos datos cuando quieras desde Configuración." },
 ] as const;
@@ -42,8 +45,12 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     mounted.current = true;
   }, [step]);
 
+  const [surcharges, setSurcharges] = useState({ dirty: false, count: 0 });
+  const onSurchargesChange = useCallback((state: { dirty: boolean; count: number }) => setSurcharges(state), []);
+
   const leaveOk = () =>
-    step !== TEMPLATE_STEP || !templateDirty || window.confirm("Tienes una plantilla sin guardar. ¿Salir sin guardarla?");
+    (step !== TEMPLATE_STEP || !templateDirty || window.confirm("Tienes una plantilla sin guardar. ¿Salir sin guardarla?"))
+    && (step !== SURCHARGES_STEP || !surcharges.dirty || window.confirm("Tienes un recargo sin guardar. ¿Salir sin guardarlo?"));
   const next = () => { if (!leaveOk()) return; setInvalid(false); setStep((s) => Math.min(s + 1, steps.length - 1)); };
   const back = () => { if (!leaveOk()) return; setInvalid(false); setStep((s) => Math.max(s - 1, 0)); };
 
@@ -117,6 +124,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                   <li><Check />Tu tarifa por hora y tu moneda</li>
                   <li><Check />Tus datos para la hoja de cotización</li>
                   <li><Check />Cómo te pagan tus clientes</li>
+                  <li><Check />Tus recargos por trabajos especiales</li>
                   <li><Check />Tus propias plantillas de proyecto</li>
                 </ul>
               </div>
@@ -125,6 +133,12 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
           {settingsSection !== undefined && (
             <SettingsPage section={settingsSection} formId={SETTINGS_FORM_ID} onSaved={next} onInvalid={() => setInvalid(true)} />
+          )}
+
+          {step === SURCHARGES_STEP && (
+            <div className="ob-block-plain">
+              <SurchargesEditor showIdeas onStateChange={onSurchargesChange} />
+            </div>
           )}
 
           {step === TEMPLATE_STEP && (
@@ -149,6 +163,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 <li><Check />Tus datos listos para el PDF</li>
                 <li><Check />Tus datos de pago guardados</li>
                 <li><Check />
+                  {surcharges.count === 0
+                    ? "Sin recargos por ahora: puedes crearlos en Configuración"
+                    : `${surcharges.count} recargo${surcharges.count === 1 ? "" : "s"} listo${surcharges.count === 1 ? "" : "s"} para marcar al cotizar`}
+                </li>
+                <li><Check />
                   {templates.length === 0
                     ? "Sin plantillas por ahora: puedes crearlas al cotizar"
                     : `${templates.length} plantilla${templates.length === 1 ? "" : "s"} guardada${templates.length === 1 ? "" : "s"}`}
@@ -167,6 +186,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           {settingsSection !== undefined && (
             <button type="submit" form={SETTINGS_FORM_ID} className="primary-action">Guardar y continuar</button>
           )}
+          {step === SURCHARGES_STEP && <button type="button" className="primary-action" onClick={next}>Continuar</button>}
           {step === TEMPLATE_STEP && (
             <button type="button" className={templates.length === 0 ? "secondary-action" : "primary-action"} onClick={next}>
               {templates.length === 0 ? "Lo haré después" : "Continuar"}

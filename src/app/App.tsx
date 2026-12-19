@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
-import { FormField, inputClassName } from "../components/FormField";
+import { FormField, inputClassName, SectionHeading } from "../components/FormField";
 import { draftTitle, formatDraftTime, useDrafts } from "../features/drafts/useDrafts";
 import { BackupSection } from "../features/settings/BackupSection";
 import { UpdateSection } from "../features/settings/UpdateSection";
 import { QuoteForm } from "../features/quote/QuoteForm";
 import type { QuoteFormValues } from "../features/quote/schema";
 import { getSettings } from "../features/settings/db";
+import { SurchargesEditor } from "../features/surcharges/SurchargesEditor";
 
 const Onboarding = lazy(() =>
   import("../features/onboarding/Onboarding").then(({ Onboarding }) => ({ default: Onboarding })),
@@ -32,7 +33,7 @@ const tabs = {
   settings: "Configuración",
 } as const;
 
-const settingsSections = ["Tarifa y moneda", "Perfil para el PDF", "Pagos", "Respaldo y datos", "Actualizaciones"] as const;
+const settingsSections = ["Tarifa y moneda", "Perfil para el PDF", "Pagos", "Recargos", "Respaldo y datos", "Actualizaciones"] as const;
 
 type Tab = keyof typeof tabs;
 type Theme = "light" | "dark";
@@ -308,11 +309,23 @@ export default function App() {
           </section>
         )}
         {tab === "settings" && (
-          <div hidden={settingsSection !== 3}>
+          <section className="settings-card max-w-5xl" hidden={settingsSection !== 3}>
+            <div className="space-y-1">
+              <SectionHeading>Recargos de complejidad</SectionHeading>
+              <p className="max-w-[65ch] text-sm text-text-soft">
+                Un porcentaje extra sobre las horas por un trabajo especial: urgencias, fines de semana, revisiones
+                adicionales… Los marcas en cada cotización. Cambiarlos aquí no altera las cotizaciones ya hechas.
+              </p>
+            </div>
+            <SurchargesEditor />
+          </section>
+        )}
+        {tab === "settings" && (
+          <div hidden={settingsSection !== 4}>
             <BackupSection theme={theme} flushDrafts={flush} onBusy={setBackupBusy} onRestored={finishRestore} />
           </div>
         )}
-        <div hidden={tab !== "settings" || settingsSection !== 4}>
+        <div hidden={tab !== "settings" || settingsSection !== 5}>
           <UpdateSection flushDrafts={flush} onBusy={setUpdateBusy} />
         </div>
       </main>

@@ -12,13 +12,14 @@ use std::{
 use tauri::{AppHandle, Manager};
 
 // payments al final: referencia quotes (restore ya difiere las FK).
-const TABLES: [&str; 6] = [
+const TABLES: [&str; 7] = [
     "settings",
     "clients",
     "quotes",
     "quote_drafts",
     "quote_templates",
     "payments",
+    "complexity_surcharges",
 ];
 const LIMIT: usize = 64 * 1024 * 1024;
 
@@ -209,6 +210,23 @@ async fn validate(
         .map_err(|_| "El archivo no es un respaldo de Cotizo.".to_string())?;
     // Respaldos anteriores a la tabla payments no la traen: se restaura vacía.
     backup.tables.entry("payments".into()).or_default();
+    // Respaldos anteriores a la migración 18 vienen de un usuario existente: se
+    // restauran con los 5 recargos que entonces venían fijos, igual que la migración.
+    backup.tables.entry("complexity_surcharges".into()).or_insert_with(|| {
+        [
+            ("cloud_infra", "Infraestructura cloud / Kubernetes", 15),
+            ("compliance", "Seguridad y cumplimiento (SOC2, GDPR)", 20),
+            ("cicd", "CI/CD y pruebas automatizadas", 10),
+            ("rush", "Entrega urgente (rush)", 25),
+            ("ai_ml", "IA / Machine learning", 15),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(position, (id, label, percent))| {
+            serde_json::json!({ "id": id, "label": label, "percent": percent as f64, "position": position })
+        })
+        .collect()
+    });
     if backup.format != "calculadora-tarifas"
         || backup.version != 1
         || backup.tables.len() != TABLES.len()
@@ -434,7 +452,8 @@ mod tests {
              CREATE TABLE clients (id TEXT PRIMARY KEY);
              CREATE TABLE quote_drafts (id TEXT PRIMARY KEY);
              CREATE TABLE quote_templates (id TEXT PRIMARY KEY);
-             CREATE TABLE payments (id TEXT PRIMARY KEY, quote_id TEXT NOT NULL REFERENCES quotes(id), amount REAL NOT NULL);"
+             CREATE TABLE payments (id TEXT PRIMARY KEY, quote_id TEXT NOT NULL REFERENCES quotes(id), amount REAL NOT NULL);
+             CREATE TABLE complexity_surcharges (id TEXT PRIMARY KEY, label TEXT NOT NULL, percent REAL NOT NULL, position INTEGER NOT NULL);"
         ).execute(&mut db).await.unwrap();
         db
     }
@@ -460,7 +479,7 @@ mod tests {
             let mut source = database().await;
             sqlx::query("INSERT INTO quotes VALUES ('initial', ?, NULL), ('revision', 'missing.pdf', 'initial')")
                 .bind(source_pdf.to_string_lossy().as_ref()).execute(&mut source).await.unwrap();
-            sqlx::raw_sql("INSERT INTO clients VALUES ('c'); INSERT INTO quote_drafts VALUES ('b'); INSERT INTO quote_templates VALUES ('p');")
+            sqlx::raw_sql("INSERT INTO clients VALUES ('c'); INSERT INTO quote_drafts VALUES ('b'); INSERT INTO quote_templates VALUES ('p'); INSERT INTO complexity_surcharges VALUES ('s', 'Urgente', 25, 0);")
                 .execute(&mut source).await.unwrap();
             let source_backup = snapshot(&mut source, "dark".into(), &source_dir)
                 .await
@@ -550,6 +569,8 @@ mod tests {
                  CREATE TABLE quote_drafts (id TEXT PRIMARY KEY);
                  CREATE TABLE quote_templates (id TEXT PRIMARY KEY);
                  CREATE TABLE payments (id TEXT PRIMARY KEY, quote_id TEXT NOT NULL REFERENCES quotes(id), amount REAL NOT NULL);
+                 CREATE TABLE complexity_surcharges (id TEXT PRIMARY KEY, label TEXT NOT NULL, percent REAL NOT NULL, position INTEGER NOT NULL);
+                 INSERT INTO complexity_surcharges VALUES ('rush', 'Urgente', 25, 0);
                  INSERT INTO quotes VALUES ('q0', '', NULL, 'en');
                  INSERT INTO payments VALUES ('p0', 'q0', 10.0);",
             )
@@ -580,6 +601,11 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(payments, 0);
+            let surcharges: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM complexity_surcharges")
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+            assert_eq!(surcharges, 5);
         });
     }
 }

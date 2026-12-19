@@ -3,7 +3,7 @@ import { useFormContext, useWatch } from "react-hook-form";
 import { calculatePaymentSchedule, calculateQuote } from "../lib/calculate";
 import { formatCurrency } from "../lib/currency";
 import { formatDateDMY } from "../lib/date";
-import { sumComplexityMultipliers } from "../features/quote/complexityMultipliers";
+import { normalizeMultipliers, sumComplexityMultipliers } from "../features/quote/complexityMultipliers";
 import { SCOPE_TIERS } from "../features/quote/scopeTiers";
 import type { QuoteFormInput } from "../features/quote/schema";
 
@@ -22,7 +22,7 @@ function useQuoteBreakdown() {
   const installments = useWatch({ control, name: "installments" });
 
   const complexityMultiplierPercent = sumComplexityMultipliers(
-    complexityMultiplierIds ?? [],
+    normalizeMultipliers(complexityMultiplierIds),
   );
 
   const result = calculateQuote({

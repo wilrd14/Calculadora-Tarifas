@@ -5,7 +5,7 @@ import { addDays } from "../../lib/date";
 import type { FreelancerProfile } from "../settings/db";
 import type { QuoteFormValues } from "../quote/schema";
 import {
-  COMPLEXITY_MULTIPLIERS,
+  LEGACY_COMPLEXITY_MULTIPLIERS,
   sumComplexityMultipliers,
 } from "../quote/complexityMultipliers";
 import { FONT_DISPLAY, FONT_MONO, FONT_SANS, registerPdfFonts } from "./fonts";
@@ -125,9 +125,12 @@ interface QuoteDocumentProps {
 
 export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDocumentProps) {
   const complexityMultiplierPercent = sumComplexityMultipliers(quote.complexityMultiplierIds);
-  const selectedMultipliers = COMPLEXITY_MULTIPLIERS.filter((multiplier) =>
-    quote.complexityMultiplierIds.includes(multiplier.id),
-  );
+  const selectedMultipliers = quote.complexityMultiplierIds;
+  // Solo los 5 recargos de siempre, sin renombrar, tienen traducción al inglés.
+  const multiplierLabel = ({ id, label }: { id: string; label: string }) =>
+    LEGACY_COMPLEXITY_MULTIPLIERS.some((legacy) => legacy.id === id && legacy.label === label)
+      ? (t.multipliers[id] ?? label)
+      : label;
   const result = calculateQuote({
     items: quote.items,
     hourlyRate: quote.hourlyRate,
@@ -261,7 +264,7 @@ export function QuoteDocument({ quote, freelancer, quoteNumber, date }: QuoteDoc
             <>
               <TotalLine label={`${t.complexitySurcharge} (+${complexityMultiplierPercent} %)`} amount={money(result.complexityAmount)} />
               <Text style={styles.itemNote}>
-                {selectedMultipliers.map((multiplier) => `${t.multipliers[multiplier.id] ?? multiplier.label} (+${multiplier.percent} %)`).join(" · ")}
+                {selectedMultipliers.map((multiplier) => `${multiplierLabel(multiplier)} (+${multiplier.percent} %)`).join(" · ")}
               </Text>
             </>
           )}

@@ -1,3 +1,4 @@
+import { normalizeMultipliers, type ComplexityMultiplier } from "../quote/complexityMultipliers";
 import { getDb } from "../../lib/db";
 import type { PdfLanguage } from "../pdf/i18n";
 import { quoteExchangeRateSchema, type QuoteFormValues } from "../quote/schema";
@@ -14,7 +15,7 @@ export interface QuoteHistoryRecord {
   projectType: string;
   description: string;
   hourlyRate: number;
-  complexityMultiplierIds: string[];
+  complexityMultiplierIds: ComplexityMultiplier[];
   currency: string;
   language: PdfLanguage;
   discountPercent: number;
@@ -178,8 +179,8 @@ function mapRow(row: RawQuoteRow): QuoteHistoryRecord {
     paymentMethods: row.payment_methods,
     transferDetails: row.transfer_details,
     items: JSON.parse(row.items_json),
-    complexityMultiplierIds: JSON.parse(
-      row.complexity_multiplier_ids_json || "[]",
+    complexityMultiplierIds: normalizeMultipliers(
+      JSON.parse(row.complexity_multiplier_ids_json || "[]"),
     ),
     additionalCharges: JSON.parse(row.additional_charges_json),
     total: row.total,

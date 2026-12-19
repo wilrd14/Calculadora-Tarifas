@@ -2,7 +2,6 @@ import { z } from "zod";
 import { getDb } from "../../lib/db";
 import {
   additionalChargeSchema,
-  PROJECT_TYPES,
   quoteFormSchema,
   quoteItemSchema,
   type QuoteFormInput,
@@ -12,7 +11,7 @@ const draftNumber = z.union([z.number(), z.string()]);
 const draftSchema = quoteFormSchema.extend({
   clientName: z.string(),
   projectName: z.string(),
-  projectType: z.union([z.enum(PROJECT_TYPES), z.literal("")]),
+  projectType: z.string(),
   items: z.array(quoteItemSchema.extend({ name: z.string(), hours: draftNumber })),
   hourlyRate: draftNumber,
   additionalCharges: z.array(additionalChargeSchema.extend({ name: z.string(), amount: draftNumber })),

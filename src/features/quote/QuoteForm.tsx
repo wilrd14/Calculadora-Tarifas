@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { FormProvider, get, useFieldArray, useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  PROJECT_TYPES,
   defaultQuoteFormValues,
   quoteFormSchema,
   type QuoteFormInput,
@@ -23,6 +22,7 @@ import {
 } from "../../components/FormField";
 import { CURRENCIES, type Currency } from "../../lib/currency";
 import { LANGUAGES, LANGUAGE_LABELS } from "../pdf/i18n";
+import { ProjectTypeField } from "../../components/ProjectTypeField";
 import { QuoteItemsField } from "../../components/QuoteItemsField";
 import { QuoteTemplates } from "../templates/QuoteTemplates";
 import type { QuoteTemplate } from "../templates/db";
@@ -294,13 +294,15 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
     convertHourlyRate(getValues("currency"), rate.rate);
   }
 
-  function handleProjectTypeChange(event: ChangeEvent<HTMLSelectElement>) {
+  function handleProjectTypeChange(event: ChangeEvent<HTMLInputElement>) {
     if (!builtinArchetypes.current) {
       setPendingTemplate(null);
       return;
     }
+    // Al teclear ("Web" camino a "Web App") no se aplica nada; solo al elegir una sugerencia de la lista.
+    const typing = /^(insertText|delete)/.test((event.nativeEvent as InputEvent).inputType ?? "");
     const archetype = PROJECT_ARCHETYPES.find((entry) => entry.projectType === event.target.value);
-    if (!archetype) {
+    if (typing || !archetype) {
       setPendingTemplate(null);
       return;
     }
@@ -525,20 +527,10 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
                 htmlFor={`${id}-projectType`}
                 error={errors.projectType?.message}
               >
-                <select
+                <ProjectTypeField
                   id={`${id}-projectType`}
-                  className={inputClassName}
-                  {...register("projectType", {
-                    onChange: handleProjectTypeChange,
-                  })}
-                >
-                  <option value="" disabled>Selecciona un tipo</option>
-                  {PROJECT_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                    </option>
-                  ))}
-                </select>
+                  registration={register("projectType", { onChange: handleProjectTypeChange })}
+                />
               </FormField>
               {pendingTemplate && (
                 <div className="rounded-lg bg-warm p-3 text-warn sm:col-span-2">

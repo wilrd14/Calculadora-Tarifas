@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { FormProvider, useFieldArray, useForm } from "react-hook-form";
 import { AdditionalChargesField } from "../../components/AdditionalChargesField";
 import { FormField, inputClassName, SectionHeading } from "../../components/FormField";
+import { ProjectTypeField } from "../../components/ProjectTypeField";
 import { QuoteItemsField } from "../../components/QuoteItemsField";
 import { CURRENCIES } from "../../lib/currency";
-import { defaultQuoteFormValues, PROJECT_TYPES, type QuoteFormInput } from "../quote/schema";
+import { defaultQuoteFormValues, type QuoteFormInput } from "../quote/schema";
 import { getSettings } from "../settings/db";
 import { saveTemplate, templateNameSchema, templateSchema } from "../templates/db";
 
@@ -69,13 +70,10 @@ export function TemplateStep({ onSaved, onDirtyChange }: { onSaved: (name: strin
       <div className="space-y-6">
         <section className="space-y-3">
           <SectionHeading>1. ¿Qué tipo de proyecto haces?</SectionHeading>
-          <p className="text-sm text-text-soft">Elige el tipo de proyecto y la moneda en la que normalmente cobras.</p>
+          <p className="text-sm text-text-soft">Elige una de las ideas o escribe el tipo de trabajo que haces (por ejemplo, "Diseño de logo" o "Sesión de fotos"), y la moneda en la que normalmente cobras.</p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField label="Tipo de proyecto" htmlFor={`${id}-type`}>
-              <select id={`${id}-type`} className={inputClassName} {...register("projectType")}>
-                <option value="" disabled>Selecciona un tipo</option>
-                {PROJECT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-              </select>
+              <ProjectTypeField id={`${id}-type`} registration={register("projectType")} />
             </FormField>
             <FormField label="Moneda" htmlFor={`${id}-currency`}>
               <select id={`${id}-currency`} className={inputClassName} {...register("currency")}>

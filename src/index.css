@@ -445,3 +445,10 @@ input[type="number"], .amount { font-variant-numeric: tabular-nums; }
   .ob-page { animation: none; }
   .ob-progress span, .ob-steps li, .ob-marker { transition: none; }
 }
+
+.ob-block-plain {
+  padding: 20px 22px 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+}

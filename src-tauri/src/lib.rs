@@ -265,6 +265,29 @@ fn database_migrations() -> Vec<SqlxMigration> {
                    OR EXISTS (SELECT 1 FROM quote_drafts);",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 18,
+            description: "create_complexity_surcharges",
+            // Recargos de complejidad propios de cada usuario. Quien ya usaba la app
+            // conserva los 5 que antes venían fijos en código: incluye a quien instaló
+            // la 1.5.0 desde cero (onboarding_done = 1, builtin_archetypes = 0), que también los veía.
+            sql: "CREATE TABLE complexity_surcharges (
+                    id TEXT PRIMARY KEY,
+                    label TEXT NOT NULL,
+                    percent REAL NOT NULL,
+                    position INTEGER NOT NULL
+                );
+                INSERT INTO complexity_surcharges (id, label, percent, position)
+                SELECT v.column1, v.column2, v.column3, v.column4 FROM (VALUES
+                    ('cloud_infra', 'Infraestructura cloud / Kubernetes', 15, 0),
+                    ('compliance', 'Seguridad y cumplimiento (SOC2, GDPR)', 20, 1),
+                    ('cicd', 'CI/CD y pruebas automatizadas', 10, 2),
+                    ('rush', 'Entrega urgente (rush)', 25, 3),
+                    ('ai_ml', 'IA / Machine learning', 15, 4)
+                ) AS v
+                WHERE EXISTS (SELECT 1 FROM settings WHERE onboarding_done = 1 OR builtin_archetypes = 1);",
+            kind: MigrationKind::Up,
+        },
     ]
     .into_iter()
     .map(|migration| {
@@ -367,7 +390,7 @@ mod migration_tests {
                     .unwrap();
             assert_eq!(flags, (0, 0));
 
-            for table in ["clients", "quotes", "quote_drafts", "quote_templates"] {
+            for table in ["clients", "quotes", "quote_drafts", "quote_templates", "complexity_surcharges"] {
                 let rows: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
                     .fetch_one(&mut conn)
                     .await
@@ -412,6 +435,12 @@ mod migration_tests {
                     .await
                     .unwrap();
             assert_eq!(flags, (1, 1));
+
+            let surcharges: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM complexity_surcharges")
+                .fetch_one(&mut conn)
+                .await
+                .unwrap();
+            assert_eq!(surcharges, 5);
 
             let clients: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clients")
                 .fetch_one(&mut conn)

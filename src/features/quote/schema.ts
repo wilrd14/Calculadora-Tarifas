@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Currency } from "../../lib/currency";
+import { normalizeMultipliers } from "./complexityMultipliers";
 import {
   DEFAULT_ESTIMATED_DELIVERY,
   DEFAULT_PAYMENT_TERMS,
@@ -67,8 +68,14 @@ export const quoteFormSchema = z.object({
   description: z.string(),
   items: z.array(quoteItemSchema).min(1, "Agrega al menos una funcionalidad"),
   hourlyRate: z.coerce.number().min(0, "No puede ser negativo"),
-  /** Ids de `COMPLEXITY_MULTIPLIERS` marcados (Kubernetes, compliance, rush, etc.). */
-  complexityMultiplierIds: z.array(z.string()),
+  /**
+   * Copia (id, nombre, %) de los recargos marcados. El nombre del campo es
+   * histórico: antes guardaba solo ids, y así sigue en borradores y plantillas.
+   */
+  complexityMultiplierIds: z.preprocess(
+    normalizeMultipliers,
+    z.array(z.object({ id: z.string(), label: z.string(), percent: z.number() })),
+  ),
   additionalCharges: z.array(additionalChargeSchema),
   discountPercent: z.coerce.number().min(0, "No puede ser negativo").max(100, "Máximo 100%"),
   currency: z.enum(["DOP", "USD"]),

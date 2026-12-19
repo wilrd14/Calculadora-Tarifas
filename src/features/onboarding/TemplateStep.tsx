@@ -1,13 +1,14 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FormProvider, useFieldArray, useForm } from "react-hook-form";
 import { AdditionalChargesField } from "../../components/AdditionalChargesField";
 import { FormField, inputClassName, SectionHeading } from "../../components/FormField";
 import { QuoteItemsField } from "../../components/QuoteItemsField";
 import { CURRENCIES } from "../../lib/currency";
 import { defaultQuoteFormValues, PROJECT_TYPES, type QuoteFormInput } from "../quote/schema";
+import { getSettings } from "../settings/db";
 import { saveTemplate, templateNameSchema, templateSchema } from "../templates/db";
 
-export function TemplateStep({ onSaved }: { onSaved: (name: string) => void }) {
+export function TemplateStep({ onSaved, onDirtyChange }: { onSaved: (name: string) => void; onDirtyChange: (dirty: boolean) => void }) {
   const id = useId();
   const form = useForm<QuoteFormInput>({ defaultValues: defaultQuoteFormValues, shouldFocusError: false });
   const { register, getValues, reset } = form;
@@ -16,6 +17,25 @@ export function TemplateStep({ onSaved }: { onSaved: (name: string) => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const defaults = useRef(defaultQuoteFormValues);
+  const { isDirty } = form.formState;
+  const dirty = isDirty || name.trim() !== "";
+
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
+  // Moneda inicial = la guardada en el paso 1; si falla, se queda la predeterminada.
+  useEffect(() => {
+    let alive = true;
+    getSettings()
+      .then((settings) => {
+        if (!alive) return;
+        defaults.current = { ...defaultQuoteFormValues, currency: settings.currency as typeof defaultQuoteFormValues.currency };
+        reset(defaults.current);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [reset]);
 
   async function save() {
     setError("");
@@ -32,7 +52,7 @@ export function TemplateStep({ onSaved }: { onSaved: (name: string) => void }) {
     setBusy(true);
     try {
       await saveTemplate(parsedName.data, values.data);
-      reset(defaultQuoteFormValues);
+      reset(defaults.current);
       setName("");
       onSaved(parsedName.data);
     } catch (e) {

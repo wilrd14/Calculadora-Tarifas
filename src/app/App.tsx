@@ -5,9 +5,11 @@ import { BackupSection } from "../features/settings/BackupSection";
 import { UpdateSection } from "../features/settings/UpdateSection";
 import { QuoteForm } from "../features/quote/QuoteForm";
 import type { QuoteFormValues } from "../features/quote/schema";
-import { Onboarding } from "../features/onboarding/Onboarding";
 import { getSettings } from "../features/settings/db";
 
+const Onboarding = lazy(() =>
+  import("../features/onboarding/Onboarding").then(({ Onboarding }) => ({ default: Onboarding })),
+);
 const HistoryList = lazy(() =>
   import("../features/history/HistoryList").then(({ HistoryList }) => ({ default: HistoryList })),
 );
@@ -144,7 +146,13 @@ export default function App() {
   ) : null;
 
   if (onboarding === "loading") return <p role="status" className="p-6 text-sm text-text-soft">Cargando…</p>;
-  if (onboarding === "show") return <Onboarding onDone={() => setOnboarding("done")} />;
+  if (onboarding === "show") {
+    return (
+      <Suspense fallback={<p role="status" className="p-6 text-sm text-text-soft">Cargando…</p>}>
+        <Onboarding onDone={() => setOnboarding("done")} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="app-shell">

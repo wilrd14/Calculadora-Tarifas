@@ -360,6 +360,13 @@ mod migration_tests {
             };
             assert!(fields.iter().all(String::is_empty));
 
+            let flags: (i64, i64) =
+                sqlx::query_as("SELECT onboarding_done, builtin_archetypes FROM settings")
+                    .fetch_one(&mut conn)
+                    .await
+                    .unwrap();
+            assert_eq!(flags, (0, 0));
+
             for table in ["clients", "quotes", "quote_drafts", "quote_templates"] {
                 let rows: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
                     .fetch_one(&mut conn)
@@ -398,6 +405,13 @@ mod migration_tests {
             .await
             .unwrap();
             assert_eq!(settings, ("Perfil existente".into(), 42.0));
+
+            let flags: (i64, i64) =
+                sqlx::query_as("SELECT onboarding_done, builtin_archetypes FROM settings")
+                    .fetch_one(&mut conn)
+                    .await
+                    .unwrap();
+            assert_eq!(flags, (1, 1));
 
             let clients: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clients")
                 .fetch_one(&mut conn)

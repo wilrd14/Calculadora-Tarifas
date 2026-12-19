@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { completeOnboarding } from "../settings/db";
 import { SettingsPage } from "../settings/SettingsPage";
 import { TemplateStep } from "./TemplateStep";
@@ -19,8 +19,20 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState("");
 
-  const next = () => { setInvalid(false); setStep((s) => Math.min(s + 1, TOTAL - 1)); };
-  const back = () => { setInvalid(false); setStep((s) => Math.max(s - 1, 0)); };
+  const [templateDirty, setTemplateDirty] = useState(false);
+  const onDirtyChange = useCallback((dirty: boolean) => setTemplateDirty(dirty), []);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    if (mounted.current) heading.current?.focus();
+    mounted.current = true;
+  }, [step]);
+
+  const leaveOk = () =>
+    step !== 3 || !templateDirty || window.confirm("Tienes una plantilla sin guardar. ¿Salir sin guardarla?");
+  const next = () => { if (!leaveOk()) return; setInvalid(false); setStep((s) => Math.min(s + 1, TOTAL - 1)); };
+  const back = () => { if (!leaveOk()) return; setInvalid(false); setStep((s) => Math.max(s - 1, 0)); };
 
   async function finish() {
     setFinishing(true);
@@ -38,7 +50,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-6 py-10">
       <header className="space-y-1">
         <p className="text-sm text-text-soft">Paso {step + 1} de {TOTAL}</p>
-        <h1 className="page-title">{titles[step]}</h1>
+        <h1 ref={heading} tabIndex={-1} className="page-title">{titles[step]}</h1>
       </header>
 
       {step === 0 && (
@@ -69,7 +81,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             de cada una) y tus cargos fijos. Al crear una cotización la cargas y solo ajustas lo que cambie. Puedes crear
             varias, una por cada tipo de proyecto que haces.
           </p>
-          <TemplateStep onSaved={(name) => setTemplates((list) => [...list, name])} />
+          <TemplateStep onDirtyChange={onDirtyChange} onSaved={(name) => setTemplates((list) => [...list, name])} />
           {templates.length > 0 && (
             <div className="space-y-1">
               <p role="status" className="text-sm text-success">Plantillas guardadas:</p>

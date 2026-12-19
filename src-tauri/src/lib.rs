@@ -251,6 +251,20 @@ fn database_migrations() -> Vec<SqlxMigration> {
             sql: "ALTER TABLE quotes ADD COLUMN language TEXT NOT NULL DEFAULT 'es';",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 17,
+            description: "add_onboarding_flags",
+            // Banderas de la bienvenida. Quien ya usaba la app (perfil, cotizaciones,
+            // plantillas, clientes o borradores) queda con ambas en 1: sin bienvenida
+            // y conservando los arquetipos integrados. Instalación nueva = 0/0.
+            sql: "ALTER TABLE settings ADD COLUMN onboarding_done INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE settings ADD COLUMN builtin_archetypes INTEGER NOT NULL DEFAULT 0;
+                UPDATE settings SET onboarding_done = 1, builtin_archetypes = 1
+                WHERE freelancer_name <> '' OR EXISTS (SELECT 1 FROM quotes)
+                   OR EXISTS (SELECT 1 FROM quote_templates) OR EXISTS (SELECT 1 FROM clients)
+                   OR EXISTS (SELECT 1 FROM quote_drafts);",
+            kind: MigrationKind::Up,
+        },
     ]
     .into_iter()
     .map(|migration| {
@@ -346,6 +360,13 @@ mod migration_tests {
             };
             assert!(fields.iter().all(String::is_empty));
 
+            let flags: (i64, i64) =
+                sqlx::query_as("SELECT onboarding_done, builtin_archetypes FROM settings")
+                    .fetch_one(&mut conn)
+                    .await
+                    .unwrap();
+            assert_eq!(flags, (0, 0));
+
             for table in ["clients", "quotes", "quote_drafts", "quote_templates"] {
                 let rows: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
                     .fetch_one(&mut conn)
@@ -384,6 +405,13 @@ mod migration_tests {
             .await
             .unwrap();
             assert_eq!(settings, ("Perfil existente".into(), 42.0));
+
+            let flags: (i64, i64) =
+                sqlx::query_as("SELECT onboarding_done, builtin_archetypes FROM settings")
+                    .fetch_one(&mut conn)
+                    .await
+                    .unwrap();
+            assert_eq!(flags, (1, 1));
 
             let clients: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clients")
                 .fetch_one(&mut conn)

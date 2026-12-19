@@ -5,7 +5,11 @@ import { BackupSection } from "../features/settings/BackupSection";
 import { UpdateSection } from "../features/settings/UpdateSection";
 import { QuoteForm } from "../features/quote/QuoteForm";
 import type { QuoteFormValues } from "../features/quote/schema";
+import { getSettings } from "../features/settings/db";
 
+const Onboarding = lazy(() =>
+  import("../features/onboarding/Onboarding").then(({ Onboarding }) => ({ default: Onboarding })),
+);
 const HistoryList = lazy(() =>
   import("../features/history/HistoryList").then(({ HistoryList }) => ({ default: HistoryList })),
 );
@@ -53,6 +57,7 @@ export default function App() {
     try { return sessionStorage.getItem(restoreNoticeKey) ?? ""; }
     catch { return ""; }
   });
+  const [onboarding, setOnboarding] = useState<"loading" | "show" | "done">("loading");
   const [tab, setTab] = useState<Tab>("quote");
   const [settingsSection, setSettingsSection] = useState(0);
   const { drafts, activeId, setActiveId, loadState, skipped, reload, create, discard, keep, schedule, flush } = useDrafts();
@@ -66,6 +71,12 @@ export default function App() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    getSettings()
+      .then((settings) => setOnboarding(settings.onboardingDone ? "done" : "show"))
+      .catch(() => setOnboarding("done"));
+  }, []);
 
   useEffect(() => {
     if (activeId) {
@@ -133,6 +144,15 @@ export default function App() {
   ) : skipped > 0 ? (
     <p role="alert" className="text-sm text-danger">Algunos borradores guardados no se pudieron recuperar.</p>
   ) : null;
+
+  if (onboarding === "loading") return <p role="status" className="p-6 text-sm text-text-soft">Cargando…</p>;
+  if (onboarding === "show") {
+    return (
+      <Suspense fallback={<p role="status" className="p-6 text-sm text-text-soft">Cargando…</p>}>
+        <Onboarding onDone={() => setOnboarding("done")} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="app-shell">

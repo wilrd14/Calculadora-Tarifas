@@ -77,7 +77,7 @@ fn output_dir(app: &AppHandle) -> Result<PathBuf, String> {
 async fn columns(
     conn: &mut SqliteConnection,
     table: &str,
-) -> Result<Vec<(String, String, bool)>, String> {
+) -> Result<Vec<(String, String, bool, Option<String>)>, String> {
     let columns = sqlx::query(&format!("PRAGMA table_info({table})"))
         .fetch_all(conn)
         .await
@@ -88,6 +88,7 @@ async fn columns(
                 column.get("name"),
                 column.get("type"),
                 column.get::<i64, _>("notnull") == 0 && column.get::<i64, _>("pk") == 0,
+                column.get::<Option<String>, _>("dflt_value"),
             )
         })
         .collect::<Vec<_>>();
@@ -108,7 +109,7 @@ async fn snapshot(
         let fields = columns(&mut tx, table)
             .await?
             .into_iter()
-            .map(|(name, _, _)| format!("'{name}', \"{name}\""))
+            .map(|(name, ..)| format!("'{name}', \"{name}\""))
             .collect::<Vec<_>>()
             .join(", ");
         let rows =
@@ -222,7 +223,7 @@ async fn validate(
             .get_mut(table)
             .ok_or("Faltan datos en el respaldo.")?;
         // Respaldos anteriores a quotes.language: se restauran en español.
-        if table == "quotes" && fields.iter().any(|(name, _, _)| name == "language") {
+        if table == "quotes" && fields.iter().any(|(name, _, _, _)| name == "language") {
             for row in rows.iter_mut() {
                 if let Some(object) = row.as_object_mut() {
                     object.entry("language").or_insert_with(|| "es".into());
@@ -231,12 +232,31 @@ async fn validate(
         }
         for row in rows {
             let object = row
-                .as_object()
+                .as_object_mut()
                 .ok_or("El respaldo contiene registros inválidos.")?;
+            // Respaldos anteriores a una migración carecen de columnas nuevas:
+            // se rellenan con su valor por defecto (1 en las banderas de bienvenida,
+            // porque quien tiene un respaldo viejo ya es usuario existente).
+            for (col, _, _, default) in &fields {
+                if object.contains_key(col) {
+                    continue;
+                }
+                let filled = match (table, col.as_str(), default) {
+                    ("settings", "onboarding_done" | "builtin_archetypes", _) => Value::from(1),
+                    (_, _, Some(d)) if d.eq_ignore_ascii_case("null") => Value::Null,
+                    (_, _, Some(d)) => match (d.parse::<i64>(), d.parse::<f64>()) {
+                        (Ok(n), _) => Value::from(n),
+                        (_, Ok(x)) => Value::from(x),
+                        _ => Value::String(d.trim_matches('\'').to_string()),
+                    },
+                    _ => return Err("El esquema del respaldo no coincide.".into()),
+                };
+                object.insert(col.clone(), filled);
+            }
             if object.len() != fields.len() {
                 return Err("El esquema del respaldo no coincide.".into());
             }
-            for (col, kind, nullable) in &fields {
+            for (col, kind, nullable, _) in &fields {
                 let value = object.get(col).ok_or("Faltan campos en el respaldo.")?;
                 let valid = if value.is_null() {
                     *nullable
@@ -373,12 +393,12 @@ async fn restore_data(
             let cols = columns(&mut tx, table).await?;
             let names = cols
                 .iter()
-                .map(|(name, _, _)| format!("\"{name}\""))
+                .map(|(name, ..)| format!("\"{name}\""))
                 .collect::<Vec<_>>()
                 .join(", ");
             let extract = cols
                 .iter()
-                .map(|(name, _, _)| format!("json_extract(value, '$.{name}')"))
+                .map(|(name, ..)| format!("json_extract(value, '$.{name}')"))
                 .collect::<Vec<_>>()
                 .join(", ");
             sqlx::query(&format!(
@@ -408,8 +428,8 @@ mod tests {
     async fn database() -> SqliteConnection {
         let mut db = SqliteConnection::connect(":memory:").await.unwrap();
         sqlx::raw_sql(
-            "CREATE TABLE settings (id TEXT PRIMARY KEY, theme_note TEXT NOT NULL);
-             INSERT INTO settings VALUES ('default', 'actual');
+            "CREATE TABLE settings (id TEXT PRIMARY KEY, theme_note TEXT NOT NULL, onboarding_done INTEGER NOT NULL DEFAULT 0, builtin_archetypes INTEGER NOT NULL DEFAULT 0);
+             INSERT INTO settings (id, theme_note) VALUES ('default', 'actual');
              CREATE TABLE quotes (id TEXT PRIMARY KEY, pdf_path TEXT NOT NULL, revision_of TEXT REFERENCES quotes(id));
              CREATE TABLE clients (id TEXT PRIMARY KEY);
              CREATE TABLE quote_drafts (id TEXT PRIMARY KEY);
@@ -417,6 +437,12 @@ mod tests {
              CREATE TABLE payments (id TEXT PRIMARY KEY, quote_id TEXT NOT NULL REFERENCES quotes(id), amount REAL NOT NULL);"
         ).execute(&mut db).await.unwrap();
         db
+    }
+
+    async fn row_extra_key_is_rejected(db: &mut SqliteConnection, portable: &str) {
+        let mut extra: Value = serde_json::from_str(portable).unwrap();
+        extra["tables"]["settings"][0]["desconocida"] = Value::from(1);
+        assert!(validate(db, &extra.to_string()).await.is_err());
     }
 
     #[test]
@@ -487,9 +513,27 @@ mod tests {
                 .unwrap();
             assert_eq!(ids, ["initial", "revision"]);
             assert_eq!(fs::read_dir(&dest_dir).unwrap().count(), 1);
+
+            // Respaldo anterior a la migración 13: sin las dos banderas de bienvenida.
+            let mut old: Value = serde_json::from_str(&portable).unwrap();
+            let row = old["tables"]["settings"][0].as_object_mut().unwrap();
+            row.remove("onboarding_done").unwrap();
+            row.remove("builtin_archetypes").unwrap();
+            let (mut legacy, _) = validate(&mut destination, &old.to_string()).await.unwrap();
+            restore_data(&mut destination, &mut legacy, &dest_dir)
+                .await
+                .unwrap();
+            let flags: (i64, i64) =
+                sqlx::query_as("SELECT onboarding_done, builtin_archetypes FROM settings")
+                    .fetch_one(&mut destination)
+                    .await
+                    .unwrap();
+            assert_eq!(flags, (1, 1));
+            row_extra_key_is_rejected(&mut destination, &portable).await;
+
             fs::remove_file(path).unwrap();
             fs::remove_file(source_pdf).unwrap();
-            fs::remove_dir(dest_dir).unwrap();
+            fs::remove_dir_all(dest_dir).unwrap();
             fs::remove_dir(source_dir).unwrap();
             fs::remove_dir(root).unwrap();
         });

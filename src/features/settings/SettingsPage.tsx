@@ -48,7 +48,13 @@ const variationFormat = new Intl.NumberFormat("es-DO", {
  * Configuración (Fase 4): tarifa por hora y moneda por defecto para
  * cotizaciones nuevas, y los datos del freelancer que aparecen en el PDF.
  */
-export function SettingsPage({ section, onInvalid }: { section: number; onInvalid: () => void }) {
+export function SettingsPage({ section, onInvalid, onSaved, formId }: {
+  section: number;
+  onInvalid: () => void;
+  onSaved?: () => void;
+  /** Si se da, el botón de guardar vive fuera (p. ej. en la bienvenida) y apunta a este id. */
+  formId?: string;
+}) {
   const form = useForm<SettingsFormInput, unknown, SettingsFormValues>({
     resolver: zodResolver(settingsFormSchema),
   });
@@ -95,6 +101,7 @@ export function SettingsPage({ section, onInvalid }: { section: number; onInvali
     try {
       await saveSettings(values);
       setSaveStatus({ kind: "saved" });
+      onSaved?.();
     } catch (error) {
       console.error("Error guardando la configuración:", error);
       setSaveStatus({
@@ -136,6 +143,7 @@ export function SettingsPage({ section, onInvalid }: { section: number; onInvali
 
   return (
     <form
+      id={formId}
       onChange={() => {
         if (saveStatus.kind === "saved" || saveStatus.kind === "error") {
           setSaveStatus({ kind: "idle" });
@@ -374,14 +382,14 @@ export function SettingsPage({ section, onInvalid }: { section: number; onInvali
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center justify-end gap-4 border-t border-border pt-5">
-        <button
+      <div className={formId ? "" : "flex flex-wrap items-center justify-end gap-4 border-t border-border pt-5"}>
+        {!formId && <button
           type="submit"
           disabled={saveStatus.kind === "saving"}
           className="rounded-md bg-text px-5 py-2.5 text-sm font-medium text-surface hover:opacity-90 disabled:opacity-60"
         >
           {saveStatus.kind === "saving" ? "Guardando…" : "Guardar configuración"}
-        </button>
+        </button>}
 
         <div role="status" aria-live="polite">
           {saveStatus.kind === "saved" && (

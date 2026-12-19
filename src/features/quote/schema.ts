@@ -62,9 +62,8 @@ export const quoteFormSchema = z.object({
   clientName: z.string().min(1, "Ingresa el cliente o la empresa"),
   clientContact: z.string(),
   projectName: z.string().min(1, "Ingresa el nombre del proyecto"),
-  projectType: z.union([z.enum(PROJECT_TYPES), z.literal("")]).pipe(
-    z.enum(PROJECT_TYPES, { error: "Selecciona el tipo de proyecto" }),
-  ),
+  // Texto libre: cada usuario usa los tipos de su oficio (ver projectTypes.ts).
+  projectType: z.string().trim().min(1, "Escribe o elige el tipo de proyecto").max(60, "Máximo 60 caracteres"),
   description: z.string(),
   items: z.array(quoteItemSchema).min(1, "Agrega al menos una funcionalidad"),
   hourlyRate: z.coerce.number().min(0, "No puede ser negativo"),

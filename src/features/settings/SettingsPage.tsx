@@ -48,7 +48,12 @@ const variationFormat = new Intl.NumberFormat("es-DO", {
  * Configuración (Fase 4): tarifa por hora y moneda por defecto para
  * cotizaciones nuevas, y los datos del freelancer que aparecen en el PDF.
  */
-export function SettingsPage({ section, onInvalid }: { section: number; onInvalid: () => void }) {
+export function SettingsPage({ section, onInvalid, onSaved, submitLabel }: {
+  section: number;
+  onInvalid: () => void;
+  onSaved?: () => void;
+  submitLabel?: string;
+}) {
   const form = useForm<SettingsFormInput, unknown, SettingsFormValues>({
     resolver: zodResolver(settingsFormSchema),
   });
@@ -95,6 +100,7 @@ export function SettingsPage({ section, onInvalid }: { section: number; onInvali
     try {
       await saveSettings(values);
       setSaveStatus({ kind: "saved" });
+      onSaved?.();
     } catch (error) {
       console.error("Error guardando la configuración:", error);
       setSaveStatus({
@@ -380,7 +386,7 @@ export function SettingsPage({ section, onInvalid }: { section: number; onInvali
           disabled={saveStatus.kind === "saving"}
           className="rounded-md bg-text px-5 py-2.5 text-sm font-medium text-surface hover:opacity-90 disabled:opacity-60"
         >
-          {saveStatus.kind === "saving" ? "Guardando…" : "Guardar configuración"}
+          {saveStatus.kind === "saving" ? "Guardando…" : (submitLabel ?? "Guardar configuración")}
         </button>
 
         <div role="status" aria-live="polite">

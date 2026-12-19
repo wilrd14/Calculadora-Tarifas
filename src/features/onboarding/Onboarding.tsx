@@ -3,11 +3,13 @@ import { completeOnboarding } from "../settings/db";
 import { SettingsPage } from "../settings/SettingsPage";
 import { TemplateStep } from "./TemplateStep";
 
-const TOTAL = 5;
+const TOTAL = 6;
+const TEMPLATE_STEP = 4;
 const titles = [
   "Bienvenido a Cotizo",
   "Tu tarifa y moneda",
   "Tus datos para el PDF",
+  "Cómo te pagan",
   "Crea tus plantillas",
   "Todo listo",
 ];
@@ -30,7 +32,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   }, [step]);
 
   const leaveOk = () =>
-    step !== 3 || !templateDirty || window.confirm("Tienes una plantilla sin guardar. ¿Salir sin guardarla?");
+    step !== TEMPLATE_STEP || !templateDirty || window.confirm("Tienes una plantilla sin guardar. ¿Salir sin guardarla?");
   const next = () => { if (!leaveOk()) return; setInvalid(false); setStep((s) => Math.min(s + 1, TOTAL - 1)); };
   const back = () => { if (!leaveOk()) return; setInvalid(false); setStep((s) => Math.max(s - 1, 0)); };
 
@@ -56,7 +58,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       {step === 0 && (
         <div className="space-y-3">
           <p>Cotizo te ayuda a crear cotizaciones en PDF para tus clientes, calculando horas, cargos y totales por ti.</p>
-          <p className="text-text-soft">Vamos a dejarlo listo para ti en unos 3 minutos: tu tarifa, tus datos y tus propias plantillas de proyecto.</p>
+          <p className="text-text-soft">Vamos a dejarlo listo para ti en unos 3 minutos: tu tarifa, tus datos, cómo te pagan y tus propias plantillas de proyecto.</p>
         </div>
       )}
 
@@ -75,6 +77,13 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       )}
 
       {step === 3 && (
+        <div className="space-y-3">
+          <p className="text-text-soft">Los métodos de pago y tus cuentas para transferencias se copian en cada cotización nueva. Puedes dejarlos en blanco y completarlos después.</p>
+          <SettingsPage section={2} submitLabel="Guardar y continuar" onSaved={next} onInvalid={() => setInvalid(true)} />
+        </div>
+      )}
+
+      {step === TEMPLATE_STEP && (
         <div className="space-y-5">
           <p>
             Una plantilla es un punto de partida reutilizable: un tipo de proyecto con sus funcionalidades típicas (y las horas
@@ -94,10 +103,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         </div>
       )}
 
-      {step === 4 && (
+      {step === 5 && (
         <div className="space-y-3">
           <p>Ya está todo configurado. Tienes {templates.length === 0 ? "ninguna plantilla guardada por ahora" : `${templates.length} plantilla${templates.length === 1 ? "" : "s"} guardada${templates.length === 1 ? "" : "s"}`}.</p>
-          <p className="text-text-soft">Puedes cambiar tu tarifa, tus datos y tus plantillas cuando quieras desde la app.</p>
+          <p className="text-text-soft">Puedes cambiar tu tarifa, tus datos, tus pagos y tus plantillas cuando quieras desde la app.</p>
           {finishError && <p role="alert" className="text-sm text-danger">{finishError}</p>}
         </div>
       )}
@@ -107,12 +116,12 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       <footer className="flex items-center justify-between gap-3 border-t border-border pt-5">
         <button type="button" className="secondary-action" disabled={step === 0 || finishing} onClick={back}>Atrás</button>
         {step === 0 && <button type="button" className="primary-action" onClick={next}>Continuar</button>}
-        {step === 3 && (
+        {step === TEMPLATE_STEP && (
           <button type="button" className="primary-action" onClick={next}>
             {templates.length === 0 ? "Lo haré después" : "Continuar"}
           </button>
         )}
-        {step === 4 && (
+        {step === 5 && (
           <button type="button" className="primary-action" disabled={finishing} onClick={() => void finish()}>
             {finishing ? "Guardando…" : "Empezar a cotizar"}
           </button>

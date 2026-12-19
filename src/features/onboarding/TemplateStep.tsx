@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { FormProvider, useFieldArray, useForm } from "react-hook-form";
 import { AdditionalChargesField } from "../../components/AdditionalChargesField";
-import { FormField, inputClassName, SectionHeading } from "../../components/FormField";
+import { FormField, inputClassName } from "../../components/FormField";
 import { ProjectTypeField } from "../../components/ProjectTypeField";
 import { QuoteItemsField } from "../../components/QuoteItemsField";
 import { CURRENCIES } from "../../lib/currency";
@@ -67,10 +67,10 @@ export function TemplateStep({ onSaved, onDirtyChange }: { onSaved: (name: strin
 
   return (
     <FormProvider {...form}>
-      <div className="space-y-6">
-        <section className="space-y-3">
-          <SectionHeading>1. ¿Qué tipo de proyecto haces?</SectionHeading>
-          <p className="text-sm text-text-soft">Elige una de las ideas o escribe el tipo de trabajo que haces (por ejemplo, "Diseño de logo" o "Sesión de fotos"), y la moneda en la que normalmente cobras.</p>
+      <ol className="ob-blocks">
+        <li className="ob-block">
+          <h2 className="ob-block-title">¿Qué tipo de trabajo haces?</h2>
+          <p className="ob-block-hint">Elige una de las ideas o escribe el tipo de trabajo que haces (por ejemplo, "Diseño de logo" o "Sesión de fotos"), y la moneda en la que normalmente cobras.</p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField label="Tipo de proyecto" htmlFor={`${id}-type`}>
               <ProjectTypeField id={`${id}-type`} registration={register("projectType")} />
@@ -81,20 +81,20 @@ export function TemplateStep({ onSaved, onDirtyChange }: { onSaved: (name: strin
               </select>
             </FormField>
           </div>
-        </section>
+        </li>
 
-        <section className="space-y-3">
-          <SectionHeading>2. Funcionalidades típicas y sus horas</SectionHeading>
-          <p className="text-sm text-text-soft">
-            Agrega lo que normalmente incluyes en este tipo de proyecto (por ejemplo, «Login de usuarios») con las horas
-            que te toma. Si cobras algo fijo, como hosting o dominio, agrégalo como cargo adicional.
+        <li className="ob-block">
+          <h2 className="ob-block-title">Lo que sueles incluir y cuánto te toma</h2>
+          <p className="ob-block-hint">
+            Agrega cada parte del trabajo (por ejemplo, «Diseño de la portada») con las horas que te toma. Si cobras algo
+            fijo, como materiales, hosting o traslados, agrégalo como cargo adicional.
           </p>
           <QuoteItemsField fields={items.fields} append={items.append} remove={items.remove} />
           <AdditionalChargesField fields={charges.fields} append={charges.append} remove={charges.remove} />
-        </section>
+        </li>
 
-        <section className="space-y-3">
-          <SectionHeading>3. Ponle nombre y guárdala</SectionHeading>
+        <li className="ob-block">
+          <h2 className="ob-block-title">Ponle nombre y guárdala</h2>
           <div className="flex flex-wrap items-end gap-2">
             <FormField label="Nombre de la plantilla" htmlFor={`${id}-name`} className="min-w-0 grow">
               <input id={`${id}-name`} className={inputClassName} value={name} maxLength={80}
@@ -105,8 +105,8 @@ export function TemplateStep({ onSaved, onDirtyChange }: { onSaved: (name: strin
             </button>
           </div>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        </section>
-      </div>
+        </li>
+      </ol>
     </FormProvider>
   );
 }

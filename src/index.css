@@ -248,3 +248,200 @@ input[type="number"], .amount { font-variant-numeric: tabular-nums; }
 
 .history-status { padding: 4px 9px; border-radius: 8px; background: var(--color-accent-soft); color: var(--color-accent); font-size: 12px; font-weight: 700; }
 .history-actions { margin-top: 10px; padding: 12px; border-radius: 8px; background: var(--color-well); }
+
+/* Bienvenida (primer arranque): riel verde con los pasos + hoja de trabajo. */
+.ob-shell { display: grid; min-height: 100vh; background: var(--color-bg); }
+.ob-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  background: var(--sidebar);
+  color: var(--sidebar-text);
+}
+.ob-rail :focus-visible { outline-color: var(--lime); }
+.ob-steps { display: none; }
+.ob-rail-note { display: none; }
+.ob-progress { height: 4px; border-radius: 4px; background: #ffffff1f; overflow: hidden; }
+.ob-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--lime);
+  transition: width .5s cubic-bezier(.16, 1, .3, 1);
+}
+.ob-sheet { display: flex; min-width: 0; flex-direction: column; }
+.ob-page {
+  display: grid;
+  width: 100%;
+  max-width: 760px;
+  gap: 28px;
+  margin: 0 auto;
+  padding: 32px 20px 40px;
+  animation: ob-enter .45s cubic-bezier(.16, 1, .3, 1) both;
+}
+.ob-header { display: grid; gap: 10px; }
+.ob-header .page-title { font-size: clamp(28px, 3.4vw, 38px); text-wrap: balance; }
+.ob-header .page-title:focus { outline: none; }
+.ob-count { color: var(--color-text-soft); font-size: 13px; font-weight: 500; }
+.ob-lead { max-width: 62ch; color: var(--color-text-soft); font-size: 16px; line-height: 1.55; }
+.ob-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding: 14px 20px;
+  border-top: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+}
+.ob-footer .primary-action, .ob-footer .secondary-action { min-height: 42px; padding-inline: 20px; }
+
+/* Paso 1: ejemplo de cotización armado con las piezas de la app. */
+.ob-welcome { display: grid; gap: 24px; align-items: center; }
+.ob-sample {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: 0 18px 40px -24px #102f2859, 0 2px 6px -2px #102f281f;
+  transform: rotate(-1.2deg);
+}
+.ob-sample-sheet { padding: 18px 20px 12px; }
+.ob-sample-title { margin-bottom: 8px; font-weight: 700; }
+.ob-sample-sheet li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-soft);
+}
+.ob-sample-sheet li:last-child { border-bottom: 0; }
+.ob-sample-sheet li .amount { color: var(--color-text); }
+.ob-sample-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: var(--summary);
+  color: var(--pale);
+}
+.ob-sample-total strong { color: var(--lime); font-size: 24px; }
+.ob-plan-title { margin-bottom: 10px; font-weight: 700; }
+.ob-plan ul, .ob-saved ul, .ob-summary ul { display: grid; gap: 10px; }
+.ob-plan li, .ob-saved li, .ob-summary li { display: flex; align-items: center; gap: 10px; }
+.ob-plan svg, .ob-saved svg {
+  flex: none;
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+/* Paso de plantillas: bloques numerados (la secuencia sí importa aquí). */
+.ob-blocks { display: grid; gap: 16px; counter-reset: ob-block; }
+.ob-block {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding: 20px 22px 22px 64px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  counter-increment: ob-block;
+}
+.ob-block::before {
+  content: counter(ob-block);
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--sidebar);
+  color: var(--lime);
+  font: 700 13px/1 var(--font-mono);
+}
+.ob-block-title { font-size: 17px; font-weight: 700; line-height: 1.3; }
+.ob-block-hint { max-width: 62ch; color: var(--color-text-soft); line-height: 1.5; }
+.ob-saved {
+  display: grid;
+  gap: 10px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--color-accent-soft);
+}
+
+/* Último paso: resumen sobre el verde de la marca. */
+.ob-summary {
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+  border-radius: 18px;
+  background: var(--summary);
+  color: var(--sidebar-text);
+  font-size: 15px;
+}
+.ob-summary svg {
+  flex: none;
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--on-lime);
+}
+.ob-summary [role="alert"] { color: var(--summary-danger); }
+
+@keyframes ob-enter {
+  from { opacity: 0; transform: translateY(10px); filter: blur(3px); }
+}
+
+@media (min-width: 800px) {
+  .ob-shell { grid-template-columns: 280px minmax(0, 1fr); }
+  .ob-rail { position: sticky; top: 0; height: 100vh; gap: 36px; padding: 28px 26px; }
+  .ob-progress { display: none; }
+  .ob-steps { display: grid; gap: 6px; }
+  .ob-steps li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    color: var(--pale);
+    font-weight: 500;
+    transition: color .3s;
+  }
+  .ob-steps li[data-state="current"] { color: var(--sidebar-text); font-weight: 700; }
+  .ob-marker {
+    display: grid;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    place-items: center;
+    border: 1.5px solid #ffffff38;
+    border-radius: 999px;
+    font-size: 12px;
+    transition: background .3s, border-color .3s, color .3s;
+  }
+  .ob-steps li[data-state="current"] .ob-marker { border-color: var(--lime); color: var(--lime); }
+  .ob-steps li[data-state="done"] .ob-marker { border-color: var(--lime); background: var(--lime); color: var(--on-lime); }
+  .ob-rail-note { display: block; margin-top: auto; color: var(--pale); font-size: 13px; line-height: 1.5; }
+  .ob-page { padding: 56px 48px 48px; }
+  .ob-footer { padding: 16px 48px; }
+  .ob-welcome { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px; }
+}
+
+@media (max-width: 460px) {
+  .ob-block { padding: 56px 16px 16px; }
+  .ob-block::before { top: 16px; left: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-page { animation: none; }
+  .ob-progress span, .ob-steps li, .ob-marker { transition: none; }
+}

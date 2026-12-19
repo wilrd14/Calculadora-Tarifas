@@ -24,7 +24,11 @@ export interface FreelancerProfile {
   portfolio: string;
 }
 
-export type AppSettings = SettingsFormValues & { exchangeRateCache: ExchangeRateCache | null };
+export type AppSettings = SettingsFormValues & {
+  exchangeRateCache: ExchangeRateCache | null;
+  onboardingDone: boolean;
+  builtinArchetypes: boolean;
+};
 
 interface RawSettingsRow {
   hourly_rate: number;
@@ -42,6 +46,8 @@ interface RawSettingsRow {
   payment_methods: string;
   transfer_account_dop: string;
   transfer_account_usd: string;
+  onboarding_done: number;
+  builtin_archetypes: number;
 }
 
 /** Lee la configuración guardada (tarifa/moneda por defecto + datos del freelancer). */
@@ -71,7 +77,15 @@ export async function getSettings(): Promise<AppSettings> {
     paymentMethods: row.payment_methods,
     transferAccountDop: row.transfer_account_dop,
     transferAccountUsd: row.transfer_account_usd,
+    onboardingDone: row.onboarding_done === 1,
+    builtinArchetypes: row.builtin_archetypes === 1,
   };
+}
+
+/** Marca la bienvenida como terminada para que no vuelva a mostrarse. */
+export async function completeOnboarding(): Promise<void> {
+  const db = await getDb();
+  await db.execute("UPDATE settings SET onboarding_done = 1 WHERE id = $1", [SETTINGS_ROW_ID]);
 }
 
 /** Guarda la configuración editada desde la pantalla de Configuración. */

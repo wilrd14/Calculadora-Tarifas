@@ -223,7 +223,7 @@ async fn validate(
             .get_mut(table)
             .ok_or("Faltan datos en el respaldo.")?;
         // Respaldos anteriores a quotes.language: se restauran en español.
-        if table == "quotes" && fields.iter().any(|(name, _, _)| name == "language") {
+        if table == "quotes" && fields.iter().any(|(name, _, _, _)| name == "language") {
             for row in rows.iter_mut() {
                 if let Some(object) = row.as_object_mut() {
                     object.entry("language").or_insert_with(|| "es".into());
@@ -244,9 +244,10 @@ async fn validate(
                 let filled = match (table, col.as_str(), default) {
                     ("settings", "onboarding_done" | "builtin_archetypes", _) => Value::from(1),
                     (_, _, Some(d)) if d.eq_ignore_ascii_case("null") => Value::Null,
-                    (_, _, Some(d)) => match d.parse::<i64>() {
-                        Ok(n) => Value::from(n),
-                        Err(_) => Value::String(d.trim_matches('\'').to_string()),
+                    (_, _, Some(d)) => match (d.parse::<i64>(), d.parse::<f64>()) {
+                        (Ok(n), _) => Value::from(n),
+                        (_, Ok(x)) => Value::from(x),
+                        _ => Value::String(d.trim_matches('\'').to_string()),
                     },
                     _ => return Err("El esquema del respaldo no coincide.".into()),
                 };

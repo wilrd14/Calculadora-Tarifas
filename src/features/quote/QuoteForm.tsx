@@ -72,6 +72,8 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
   // Cuentas de transferencia guardadas en Configuración, para cambiar la de la cotización al cambiar de moneda.
   const savedAccounts = useRef<Record<Currency, string>>({ DOP: "", USD: "" });
   const [pendingTemplate, setPendingTemplate] = useState<(typeof PROJECT_ARCHETYPES)[number] | null>(null);
+  // Arquetipos integrados solo para instalaciones existentes; instalaciones nuevas arrancan sin ellos.
+  const builtinArchetypes = useRef(false);
   const form = useForm<QuoteFormInput, unknown, QuoteFormValues>({
     resolver: zodResolver(quoteFormSchema),
     defaultValues: initialValues ?? defaultQuoteFormValues,
@@ -210,6 +212,7 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
       const settings = await getSettings();
       if (cancelled) return;
       savedAccounts.current = { DOP: settings.transferAccountDop, USD: settings.transferAccountUsd };
+      builtinArchetypes.current = settings.builtinArchetypes;
       const newDraft = !defaultsLoaded.current;
       if (newDraft) {
         defaultsLoaded.current = true;
@@ -292,6 +295,10 @@ export function QuoteForm({ initialValues, active, onDraftChange }: QuoteFormPro
   }
 
   function handleProjectTypeChange(event: ChangeEvent<HTMLSelectElement>) {
+    if (!builtinArchetypes.current) {
+      setPendingTemplate(null);
+      return;
+    }
     const archetype = PROJECT_ARCHETYPES.find((entry) => entry.projectType === event.target.value);
     if (!archetype) {
       setPendingTemplate(null);
